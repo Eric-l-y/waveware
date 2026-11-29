@@ -1,0 +1,26 @@
+{
+  "ports": {
+    "A": "/dev/rs485_portA",
+    "B": "/dev/rs485_portB",
+    "C": "/dev/rs485_portC",
+    "D": "/dev/rs485_portD"
+  },
+  "baudrate": 9600,
+  "devices": {
+    "ao": {
+      "1": {"enabled": true, "port": "A", "slave_id": 1, "register": "0x0000", "unit": "V", "min": 0, "max": 10, "desc": "通道1"},
+      "2": {"enabled": true, "port": "A", "slave_id": 1, "register": "0x0001", "unit": "V", "min": 0, "max": 10, "desc": "通道2"},
+      "3": {"enabled": true, "port": "A", "slave_id": 1, "register": "0x0002", "unit": "V", "min": 0, "max": 10, "desc": "通道3"},
+      "4": {"enabled": true, "port": "A", "slave_id": 1, "register": "0x0003", "unit": "V", "min": 0, "max": 10, "desc": "通道4"}
+    },
+    "ai": {},
+    "do": {},
+    "di": {}
+  },
+  "pid": {
+    "kp": 1.0, "ki": 0.1, "kd": 0.05,
+    "setpoint": 25.0,
+    "output_min": 0, "output_max": 10,
+    "feedback_ai": "1", "output_ao": "1"
+  }
+}
