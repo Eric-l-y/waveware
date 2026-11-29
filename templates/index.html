@@ -13,222 +13,948 @@
       color: #1f2937;
     }
     header {
-      background: #ffffff;
+      background: #fff;
       border-bottom: 1px solid #e5e7eb;
-      padding: 18px 28px;
+      padding: 16px 22px 12px;
     }
     header h1 { margin: 0; font-size: 20px; font-weight: 600; }
     header p { margin: 6px 0 0; font-size: 13px; color: #6b7280; }
-    main { max-width: 1080px; margin: 24px auto; padding: 0 20px 40px; }
+    main { max-width: 1180px; margin: 0 auto; padding: 16px 16px 48px; }
+    nav.tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+    nav.tabs button {
+      background: #fff;
+      color: #1f2937;
+      border: 1px solid #e5e7eb;
+      min-height: 40px;
+    }
+    nav.tabs button[aria-selected="true"] { background: #2563eb; color: #fff; border-color: #2563eb; }
     .card {
       background: #fff;
       border: 1px solid #e5e7eb;
       border-radius: 10px;
-      padding: 20px 22px;
-      margin-bottom: 20px;
-      box-shadow: 0 1px 3px rgba(0,0,0,.04);
+      padding: 18px 18px 16px;
+      margin-bottom: 16px;
     }
-    .card h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
-    .card .hint { margin: 0 0 16px; font-size: 12px; color: #6b7280; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-    .channel {
+    .card h2 { margin: 0 0 4px; font-size: 16px; }
+    .hint { margin: 0 0 14px; font-size: 12px; color: #6b7280; line-height: 1.5; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+    .channel, .stat {
       border: 1px solid #e5e7eb;
       border-radius: 8px;
-      padding: 14px;
+      padding: 12px;
       background: #fafbfc;
     }
-    .channel .name { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
-    .row { display: flex; align-items: center; gap: 8px; }
-    input[type="number"], input[type="text"] {
-      width: 100%;
+    .stat .name { font-size: 13px; color: #6b7280; }
+    .stat .value { margin-top: 6px; font-size: 22px; font-weight: 600; }
+    .stat .err { margin-top: 4px; font-size: 12px; color: #b91c1c; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    input, select {
       min-width: 0;
-      padding: 7px 9px;
+      padding: 8px 9px;
       border: 1px solid #d1d5db;
       border-radius: 6px;
-      font-size: 13px;
+      font-size: 14px;
       background: #fff;
       color: #1f2937;
     }
-    .unit { font-size: 12px; color: #6b7280; white-space: nowrap; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid #eef0f3; text-align: left; vertical-align: middle; }
+    th { color: #6b7280; font-weight: 500; white-space: nowrap; }
+    td input[type="text"], td input[type="number"], td select { width: 100%; }
     button {
       border: 0;
       border-radius: 6px;
       padding: 8px 14px;
-      font-size: 13px;
+      font-size: 14px;
       cursor: pointer;
       background: #2563eb;
       color: #fff;
+      min-height: 40px;
     }
     button:hover { background: #1d4ed8; }
     button:disabled { background: #9ca3af; cursor: not-allowed; }
     button.ghost { background: #eef2ff; color: #3730a3; }
     button.ghost:hover { background: #e0e7ff; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 8px 6px; border-bottom: 1px solid #eef0f3; text-align: left; }
-    th { color: #6b7280; font-weight: 500; white-space: nowrap; }
-    td input[type="checkbox"] { width: 15px; height: 15px; }
-    .msg { margin-top: 12px; font-size: 13px; min-height: 18px; }
+    button.danger { background: #fee2e2; color: #991b1b; }
+    button.danger:hover { background: #fecaca; }
+    .msg { margin-top: 10px; font-size: 13px; min-height: 18px; }
     .msg.ok { color: #15803d; }
     .msg.err { color: #b91c1c; }
-    .empty { color: #9ca3af; font-size: 13px; }
+    .badge { display: inline-block; border-radius: 999px; padding: 4px 10px; font-size: 13px; font-weight: 600; }
+    .badge.idle { background: #e5e7eb; color: #374151; }
+    .badge.run { background: #dcfce7; color: #166534; }
+    .badge.fault { background: #fee2e2; color: #991b1b; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .scroll { overflow-x: auto; }
+    .toolbar { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
   </style>
 </head>
 <body>
   <header>
     <h1>Waveware 控制面板</h1>
-    <p>RS485 / Modbus 通道监控</p>
+    <p>通道数量和接线在配置里改。控制逻辑只使用信号名，不写死通道号。</p>
   </header>
-
   <main>
-    <section class="card">
-      <h2>AO 输出区</h2>
-      <p class="hint">仅显示已启用的模拟量输出通道，输入数值后写入设备。</p>
-      <div class="grid" id="aoOutput"></div>
-      <div class="msg" id="outputMsg"></div>
-    </section>
-
-    <section class="card">
-      <h2>AO 配置区</h2>
-      <p class="hint">修改后点击对应行的“保存”，配置写入 config.json，页面同时刷新。</p>
-      <div style="overflow-x:auto;">
-        <table>
-          <thead>
-            <tr>
-              <th>通道</th><th>启用</th><th>描述</th><th>串口</th>
-              <th>从站</th><th>寄存器</th><th>单位</th><th>最小</th><th>最大</th><th>操作</th>
-            </tr>
-          </thead>
-          <tbody id="aoConfig"></tbody>
-        </table>
-      </div>
-      <div class="msg" id="configMsg"></div>
-    </section>
+    <nav class="tabs" id="tabs"></nav>
+    <section class="panel" id="panel-run"></section>
+    <section class="panel" id="panel-ai"></section>
+    <section class="panel" id="panel-di"></section>
+    <section class="panel" id="panel-ao"></section>
+    <section class="panel" id="panel-do"></section>
+    <section class="panel" id="panel-signals"></section>
+    <section class="panel" id="panel-logic"></section>
+    <section class="panel" id="panel-link"></section>
   </main>
-
   <script>
+    const TABS = [
+      ["run", "运行"],
+      ["ai", "AI 配置"],
+      ["di", "DI 配置"],
+      ["ao", "AO 配置"],
+      ["do", "DO 配置"],
+      ["signals", "信号"],
+      ["logic", "逻辑"],
+      ["link", "通信"]
+    ];
+    const KIND_TITLE = { ai: "模拟量输入 AI", di: "数字量输入 DI", ao: "模拟量输出 AO", do: "数字量输出 DO" };
+    const FN = {
+      holding: "保持寄存器",
+      input: "输入寄存器",
+      discrete: "离散输入",
+      coil: "线圈"
+    };
+    const FN_BY_KIND = {
+      ai: ["holding", "input"],
+      di: ["discrete", "holding", "coil"],
+      ao: ["holding"],
+      do: ["holding", "coil"]
+    };
+    const MODE = { idle: "待机", run: "运行", fault: "故障" };
+
+    let plant = null;
+    let runtime = null;
+    let current = "run";
+    let signalKey = null;
+
     const $ = (id) => document.getElementById(id);
 
+    let sticky = null;
+
     function showMsg(id, text, ok) {
+      sticky = { id, text, ok };
       const el = $(id);
-      el.textContent = text;
-      el.className = 'msg ' + (ok ? 'ok' : 'err');
+      if (!el) return;
+      el.textContent = text || "";
+      el.className = "msg" + (text ? (ok ? " ok" : " err") : "");
     }
 
     async function api(url, options) {
       const res = await fetch(url, options);
-      return await res.json();
+      const data = await res.json();
+      data._status = res.status;
+      return data;
     }
 
-    async function loadOutput() {
-      const data = await api('/api/ao_list');
-      const box = $('aoOutput');
-      box.innerHTML = '';
-      if (!Array.isArray(data) || data.length === 0) {
-        box.innerHTML = '<div class="empty">暂无已启用的 AO 通道</div>';
-        return;
-      }
-      data.forEach(ch => {
-        const div = document.createElement('div');
-        div.className = 'channel';
-        div.innerHTML =
-          '<div class="name">' + ch.desc + ' <span class="unit">#' + ch.id + '</span></div>' +
-          '<div class="row">' +
-            '<input type="number" step="any" id="val-' + ch.id + '" value="0" min="' + ch.min + '" max="' + ch.max + '">' +
-            '<span class="unit">' + ch.unit + '</span>' +
-            '<button type="button" id="btn-' + ch.id + '">写入</button>' +
-          '</div>';
-        box.appendChild(div);
-        $('btn-' + ch.id).addEventListener('click', async () => {
-          const raw = $('val-' + ch.id).value;
-          const value = Number(raw);
-          if (raw === '' || Number.isNaN(value)) {
-            showMsg('outputMsg', '请输入有效数字', false);
-            return;
-          }
-          if (value < Number(ch.min) || value > Number(ch.max)) {
-            showMsg('outputMsg', '数值需在 ' + ch.min + ' ~ ' + ch.max + ' 之间', false);
-            return;
-          }
-          const btn = $('btn-' + ch.id);
-          btn.disabled = true;
-          try {
-            const r = await api('/api/output/ao/' + ch.id, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ value: value })
-            });
-            showMsg('outputMsg', '通道 ' + ch.id + '：' + r.msg, r.ok);
-          } catch (e) {
-            showMsg('outputMsg', '请求失败：' + e.message, false);
-          } finally {
-            btn.disabled = false;
-          }
-        });
+    function post(url, body) {
+      return api(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {})
       });
     }
 
-    async function loadConfig() {
-      const data = await api('/api/ao_config');
-      const tbody = $('aoConfig');
-      tbody.innerHTML = '';
-      const ids = Object.keys(data || {});
+    function put(url, body) {
+      return api(url, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {})
+      });
+    }
+
+    async function reload() {
+      const note = sticky;
+      plant = await api("/api/bootstrap");
+      runtime = plant.runtime;
+      renderTab();
+      paintRuntime();
+      if (note) showMsg(note.id, note.text, note.ok);
+    }
+
+    function field(value) {
+      const input = document.createElement("input");
+      input.value = value == null ? "" : value;
+      return input;
+    }
+
+    function select(options, value) {
+      const node = document.createElement("select");
+      options.forEach((item) => {
+        const op = document.createElement("option");
+        op.value = item[0];
+        op.textContent = item[1];
+        if (String(item[0]) === String(value)) op.selected = true;
+        node.appendChild(op);
+      });
+      return node;
+    }
+
+    function btn(text, className, onClick) {
+      const node = document.createElement("button");
+      node.type = "button";
+      node.textContent = text;
+      if (className) node.className = className;
+      node.addEventListener("click", onClick);
+      return node;
+    }
+
+    function renderTabs() {
+      const nav = $("tabs");
+      nav.innerHTML = "";
+      TABS.forEach(([id, label]) => {
+        const node = btn(label, "", () => {
+          current = id;
+          renderTab();
+          paintRuntime();
+          [...nav.children].forEach((child) => child.setAttribute("aria-selected", child === node ? "true" : "false"));
+        });
+        node.setAttribute("aria-selected", id === current ? "true" : "false");
+        nav.appendChild(node);
+      });
+    }
+
+    function renderTab() {
+      TABS.forEach(([id]) => {
+        $("panel-" + id).classList.toggle("active", id === current);
+      });
+      if (current === "run") renderRun();
+      else if (current === "signals") renderSignals();
+      else if (current === "logic") renderLogic();
+      else if (current === "link") renderLink();
+      else renderChannels(current);
+    }
+
+    function renderRun() {
+      const panel = $("panel-run");
+      panel.innerHTML = "";
+      const card = document.createElement("section");
+      card.className = "card";
+      const title = document.createElement("div");
+      title.className = "toolbar";
+      const heading = document.createElement("h2");
+      heading.textContent = "运行";
+      const badge = document.createElement("span");
+      badge.id = "modeBadge";
+      badge.className = "badge idle";
+      title.appendChild(heading);
+      title.appendChild(badge);
+      const hint = document.createElement("p");
+      hint.className = "hint";
+      hint.textContent = "这里只切换待机/运行，并给电解电源下发设定。阀门、水泵、加热器由逻辑页的规则输出。运行中不能在配置页直接写输出。";
+      const fault = document.createElement("div");
+      fault.id = "faultText";
+      fault.className = "hint";
+      const actions = document.createElement("div");
+      actions.className = "row";
+      actions.appendChild(btn("待机", "ghost", async () => {
+        const result = await post("/api/runtime/reset");
+        showMsg("runMsg", result.msg, result.ok);
+        if (result.runtime) { runtime = result.runtime; paintRuntime(); }
+      }));
+      actions.appendChild(btn("运行", "", async () => {
+        const result = await post("/api/runtime/mode", { mode: "run" });
+        showMsg("runMsg", result.msg, result.ok);
+        if (result.runtime) { runtime = result.runtime; paintRuntime(); }
+      }));
+      const powerRow = document.createElement("div");
+      powerRow.className = "row";
+      powerRow.style.marginTop = "12px";
+      const power = document.createElement("input");
+      power.type = "number";
+      power.step = "any";
+      power.id = "powerValue";
+      power.style.maxWidth = "140px";
+      const unit = document.createElement("span");
+      unit.id = "powerUnit";
+      unit.textContent = (plant.electrolyzer && plant.electrolyzer.unit) || "";
+      powerRow.appendChild(power);
+      powerRow.appendChild(unit);
+      powerRow.appendChild(btn("下发电源设定", "", async () => {
+        const result = await post("/api/runtime/power", { value: power.value });
+        showMsg("runMsg", result.msg, result.ok);
+        if (result.runtime) { runtime = result.runtime; paintRuntime(); }
+      }));
+      const box = document.createElement("div");
+      box.className = "grid";
+      box.id = "signalCards";
+      box.style.marginTop = "14px";
+      const msg = document.createElement("div");
+      msg.id = "runMsg";
+      msg.className = "msg";
+      card.append(title, hint, fault, actions, powerRow, box, msg);
+      panel.appendChild(card);
+      signalKey = null;
+    }
+
+    function paintRuntime() {
+      if (!runtime) return;
+      const badge = $("modeBadge");
+      if (badge) {
+        badge.textContent = MODE[runtime.mode] || runtime.mode;
+        badge.className = "badge " + (runtime.mode || "idle");
+      }
+      const fault = $("faultText");
+      if (fault) {
+        fault.textContent = runtime.fault_reason || (runtime.inputs_ok ? "输入正常" : "有输入信号未就绪");
+      }
+      const power = $("powerValue");
+      if (power && document.activeElement !== power && runtime.power_request != null) {
+        power.value = runtime.power_request;
+      }
+      const box = $("signalCards");
+      if (!box) return;
+      const key = (runtime.signals || []).map((item) => item.name + item.direction).join("|");
+      if (key !== signalKey) {
+        signalKey = key;
+        box.innerHTML = "";
+        if (!runtime.signals || runtime.signals.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "hint";
+          empty.textContent = "还没有信号。先在 AI / DI / AO / DO 里添加通道，再在信号页绑定名字。";
+          box.appendChild(empty);
+          return;
+        }
+        runtime.signals.forEach((item) => {
+          const card = document.createElement("div");
+          card.className = "stat";
+          const name = document.createElement("div");
+          name.className = "name";
+          name.textContent = item.name + " · " + (item.direction === "input" ? "输入" : "输出");
+          const value = document.createElement("div");
+          value.className = "value";
+          value.dataset.signal = item.name;
+          const err = document.createElement("div");
+          err.className = "err";
+          err.dataset.signalError = item.name;
+          card.append(name, value, err);
+          box.appendChild(card);
+        });
+      }
+      box.querySelectorAll("[data-signal]").forEach((node) => {
+        const item = runtime.signals.find((row) => row.name === node.dataset.signal);
+        if (!item) return;
+        let shown = "—";
+        if (item.value === true) shown = "开";
+        else if (item.value === false) shown = "关";
+        else if (item.value != null) shown = String(item.value);
+        node.textContent = shown + (item.unit ? " " + item.unit : "");
+        const err = node.parentElement.querySelector("[data-signal-error]");
+        if (err) err.textContent = item.ok ? "" : (item.error || "无效");
+      });
+    }
+
+    function renderChannels(kind) {
+      const panel = $("panel-" + kind);
+      panel.innerHTML = "";
+      const card = document.createElement("section");
+      card.className = "card";
+      const head = document.createElement("div");
+      head.className = "toolbar";
+      const heading = document.createElement("h2");
+      heading.textContent = KIND_TITLE[kind];
+      head.appendChild(heading);
+      head.appendChild(btn("添加通道", "", async () => {
+        const result = await post("/api/channels/" + kind, {});
+        showMsg(kind + "Msg", result.msg, result.ok);
+        if (result.ok) await reload();
+      }));
+      const hint = document.createElement("p");
+      hint.className = "hint";
+      hint.textContent = kind === "ai"
+        ? "工程值 = 原始寄存器 × 倍率 + 偏移。未接到设备的通道先取消启用。"
+        : (kind === "ao"
+          ? "写入寄存器值 = 工程值 × 倍率。测试写入只在待机时可用，运行中由逻辑输出。"
+          : "通道只描述接线。控制逻辑通过信号名使用这些通道。");
+      const tableWrap = document.createElement("div");
+      tableWrap.className = "scroll";
+      const table = document.createElement("table");
+      const channels = plant.channels[kind] || {};
+      const ids = Object.keys(channels);
+      const headRow = document.createElement("tr");
+      ["通道", "启用", "描述", "串口", "从站", "寄存器", "功能码", "倍率", "偏移", "单位", "最小", "最大", "操作"].forEach((text) => {
+        const th = document.createElement("th");
+        th.textContent = text;
+        headRow.appendChild(th);
+      });
+      const thead = document.createElement("thead");
+      thead.appendChild(headRow);
+      const tbody = document.createElement("tbody");
       if (ids.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="10" class="empty">暂无 AO 通道配置</td></tr>';
-        return;
-      }
-      ids.forEach(id => {
-        const d = data[id];
-        const tr = document.createElement('tr');
-        tr.innerHTML =
-          '<td>#' + id + '</td>' +
-          '<td><input type="checkbox" id="en-' + id + '" ' + (d.enabled ? 'checked' : '') + '></td>' +
-          '<td><input type="text" id="desc-' + id + '" value="' + (d.desc || '') + '"></td>' +
-          '<td><input type="text" id="port-' + id + '" value="' + (d.port || '') + '" style="width:52px"></td>' +
-          '<td><input type="number" id="slave-' + id + '" value="' + (d.slave_id || 1) + '" style="width:62px"></td>' +
-          '<td><input type="text" id="reg-' + id + '" value="' + (d.register || '') + '" style="width:88px"></td>' +
-          '<td><input type="text" id="unit-' + id + '" value="' + (d.unit || '') + '" style="width:52px"></td>' +
-          '<td><input type="number" step="any" id="min-' + id + '" value="' + (d.min ?? 0) + '" style="width:70px"></td>' +
-          '<td><input type="number" step="any" id="max-' + id + '" value="' + (d.max ?? 10) + '" style="width:70px"></td>' +
-          '<td><button type="button" class="ghost" id="save-' + id + '">保存</button></td>';
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 13;
+        td.textContent = "还没有通道";
+        tr.appendChild(td);
         tbody.appendChild(tr);
-        $('save-' + id).addEventListener('click', async () => {
-          const payload = {
-            enabled: $('en-' + id).checked,
-            desc: $('desc-' + id).value,
-            port: $('port-' + id).value,
-            slave_id: Number($('slave-' + id).value),
-            register: $('reg-' + id).value,
-            unit: $('unit-' + id).value,
-            min: Number($('min-' + id).value),
-            max: Number($('max-' + id).value)
-          };
-          const btn = $('save-' + id);
-          btn.disabled = true;
-          try {
-            const r = await api('/api/ao_config/' + id, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload)
-            });
-            showMsg('configMsg', '通道 ' + id + '：' + r.msg, r.ok);
-            await Promise.all([loadOutput(), loadConfig()]);
-          } catch (e) {
-            showMsg('configMsg', '请求失败：' + e.message, false);
-            btn.disabled = false;
+      }
+      ids.forEach((id) => tbody.appendChild(channelRow(kind, id, channels[id])));
+      table.append(thead, tbody);
+      tableWrap.appendChild(table);
+      const msg = document.createElement("div");
+      msg.id = kind + "Msg";
+      msg.className = "msg";
+      card.append(head, hint, tableWrap, msg);
+      panel.appendChild(card);
+    }
+
+    function channelRow(kind, id, dev) {
+      const tr = document.createElement("tr");
+      const idCell = document.createElement("td");
+      idCell.textContent = "#" + id;
+      const enabled = document.createElement("input");
+      enabled.type = "checkbox";
+      enabled.checked = !!dev.enabled;
+      const enCell = document.createElement("td");
+      enCell.appendChild(enabled);
+      const desc = field(dev.desc);
+      const port = field(dev.port);
+      port.style.width = "64px";
+      const slave = field(dev.slave_id);
+      slave.type = "number";
+      slave.style.width = "70px";
+      const reg = field(dev.register);
+      reg.style.width = "90px";
+      const fn = select(FN_BY_KIND[kind].map((key) => [key, FN[key]]), dev.function);
+      const scale = field(dev.scale);
+      scale.type = "number";
+      scale.step = "any";
+      const offset = field(dev.offset);
+      offset.type = "number";
+      offset.step = "any";
+      const unit = field(dev.unit);
+      unit.style.width = "64px";
+      const min = field(dev.min);
+      min.type = "number";
+      min.step = "any";
+      const max = field(dev.max);
+      max.type = "number";
+      max.step = "any";
+      const ops = document.createElement("td");
+      const buttons = document.createElement("div");
+      buttons.className = "row";
+      buttons.appendChild(btn("保存", "ghost", async () => {
+        const result = await put("/api/channels/" + kind + "/" + id, {
+          enabled: enabled.checked,
+          desc: desc.value,
+          port: port.value.trim(),
+          slave_id: Number(slave.value),
+          register: reg.value.trim(),
+          function: fn.value,
+          scale: Number(scale.value),
+          offset: Number(offset.value),
+          unit: unit.value,
+          min: Number(min.value),
+          max: Number(max.value)
+        });
+        showMsg(kind + "Msg", "通道 " + id + "：" + result.msg, result.ok);
+        if (result.ok) await reload();
+      }));
+      if (kind === "ao" || kind === "do") {
+        const testValue = document.createElement("input");
+        testValue.type = "number";
+        testValue.step = "any";
+        testValue.value = kind === "ao" ? String(dev.min ?? 0) : "0";
+        testValue.style.width = "72px";
+        testValue.title = kind === "ao" ? "测试工程值" : "1 开，0 关";
+        buttons.appendChild(testValue);
+        buttons.appendChild(btn("测试", "ghost", async () => {
+          if (runtime && runtime.mode !== "idle") {
+            showMsg(kind + "Msg", "运行或故障中不能直接写输出", false);
+            return;
           }
+          const payload = kind === "ao"
+            ? { value: Number(testValue.value) }
+            : { on: Number(testValue.value) !== 0 };
+          const result = await post("/api/channels/" + kind + "/" + id + "/test", payload);
+          showMsg(kind + "Msg", result.msg, result.ok);
+        }));
+      }
+      buttons.appendChild(btn("删除", "danger", async () => {
+        const result = await api("/api/channels/" + kind + "/" + id, { method: "DELETE" });
+        showMsg(kind + "Msg", result.msg, result.ok);
+        if (result.ok) await reload();
+      }));
+      ops.appendChild(buttons);
+      [desc, port, slave, reg, fn, scale, offset, unit, min, max].forEach((node) => {
+        const td = document.createElement("td");
+        td.appendChild(node);
+        tr.appendChild(td);
+      });
+      tr.prepend(enCell);
+      tr.prepend(idCell);
+      tr.appendChild(ops);
+      return tr;
+    }
+
+    function signalOptions(direction) {
+      return Object.keys(plant.signals).filter((name) => plant.signals[name].direction === direction);
+    }
+
+    function renderSignals() {
+      const panel = $("panel-signals");
+      panel.innerHTML = "";
+      const card = document.createElement("section");
+      card.className = "card";
+      const heading = document.createElement("h2");
+      heading.textContent = "信号";
+      const hint = document.createElement("p");
+      hint.className = "hint";
+      hint.textContent = "逻辑只认信号名。增减模块时改这里的绑定，不用改控制规则。温度、压力用 AI 或 DI；阀门、水泵、加热器用 DO 或 AO；电解电源设定单独绑定。";
+      const table = document.createElement("table");
+      const thead = document.createElement("thead");
+      const hr = document.createElement("tr");
+      ["名称", "方向", "来源", "操作"].forEach((text) => {
+        const th = document.createElement("th");
+        th.textContent = text;
+        hr.appendChild(th);
+      });
+      thead.appendChild(hr);
+      const tbody = document.createElement("tbody");
+      Object.keys(plant.signals).forEach((name) => tbody.appendChild(signalRow(name, plant.signals[name])));
+      tbody.appendChild(signalDraft());
+      table.append(thead, tbody);
+      const msg = document.createElement("div");
+      msg.id = "signalMsg";
+      msg.className = "msg";
+      card.append(heading, hint, table, msg);
+      panel.appendChild(card);
+    }
+
+    function channelChoices(sourceKind) {
+      if (sourceKind === "electrolyzer") return [];
+      const group = plant.channels[sourceKind] || {};
+      return Object.keys(group).map((id) => [id, "#" + id + " " + (group[id].desc || "")]);
+    }
+
+    function signalRow(name, spec) {
+      const tr = document.createElement("tr");
+      const nameCell = document.createElement("td");
+      nameCell.textContent = name;
+      const dir = document.createElement("td");
+      dir.textContent = spec.direction === "input" ? "输入" : "输出";
+      const source = document.createElement("td");
+      source.textContent = spec.source === "electrolyzer"
+        ? "电解电源设定"
+        : spec.channel_type.toUpperCase() + " #" + spec.channel_id;
+      const ops = document.createElement("td");
+      ops.appendChild(btn("删除", "danger", async () => {
+        const result = await api("/api/signals/" + encodeURIComponent(name), { method: "DELETE" });
+        showMsg("signalMsg", result.msg, result.ok);
+        if (result.ok) await reload();
+      }));
+      tr.append(nameCell, dir, source, ops);
+      return tr;
+    }
+
+    function signalDraft() {
+      const tr = document.createElement("tr");
+      const name = field("");
+      name.placeholder = "例如槽温";
+      const source = select([
+        ["ai", "AI 输入"],
+        ["di", "DI 输入"],
+        ["ao", "AO 输出"],
+        ["do", "DO 输出"],
+        ["electrolyzer", "电解电源设定"]
+      ], "ai");
+      const channel = select(channelChoices("ai"), "");
+      source.addEventListener("change", () => {
+        channel.innerHTML = "";
+        if (source.value === "electrolyzer") {
+          channel.disabled = true;
+          return;
+        }
+        channel.disabled = false;
+        channelChoices(source.value).forEach((item) => {
+          const op = document.createElement("option");
+          op.value = item[0];
+          op.textContent = item[1];
+          channel.appendChild(op);
         });
       });
+      const ops = document.createElement("td");
+      ops.appendChild(btn("添加", "", async () => {
+        const body = { name: name.value.trim(), source: source.value === "electrolyzer" ? "electrolyzer" : "channel" };
+        if (body.source === "channel") {
+          body.channel_type = source.value;
+          body.channel_id = channel.value;
+        }
+        const result = await post("/api/signals", body);
+        showMsg("signalMsg", result.msg, result.ok);
+        if (result.ok) await reload();
+      }));
+      [name, source, channel].forEach((node) => {
+        const td = document.createElement("td");
+        td.appendChild(node);
+        tr.appendChild(td);
+      });
+      tr.appendChild(ops);
+      return tr;
     }
 
-    async function init() {
-      try {
-        await Promise.all([loadOutput(), loadConfig()]);
-      } catch (e) {
-        showMsg('outputMsg', '加载失败：' + e.message, false);
+    function renderLogic() {
+      const panel = $("panel-logic");
+      panel.innerHTML = "";
+      const card = document.createElement("section");
+      card.className = "card";
+      const heading = document.createElement("h2");
+      heading.textContent = "控制逻辑";
+      const hint = document.createElement("p");
+      hint.className = "hint";
+      hint.textContent = "每条规则读取一个输入信号，写一个输出信号。安全规则盖过普通规则和触摸屏的电源设定。输入无效时，这条规则不会动作。";
+      const table = document.createElement("table");
+      const thead = document.createElement("thead");
+      const hr = document.createElement("tr");
+      ["启用", "名称", "级别", "条件", "动作", "操作"].forEach((text) => {
+        const th = document.createElement("th");
+        th.textContent = text;
+        hr.appendChild(th);
+      });
+      thead.appendChild(hr);
+      const tbody = document.createElement("tbody");
+      (plant.logic || []).forEach((rule) => tbody.appendChild(ruleRow(rule)));
+      tbody.appendChild(ruleDraft());
+      table.append(thead, tbody);
+      const msg = document.createElement("div");
+      msg.id = "logicMsg";
+      msg.className = "msg";
+      card.append(heading, hint, table, msg);
+      panel.appendChild(card);
+
+      const safety = document.createElement("section");
+      safety.className = "card";
+      const sh = document.createElement("h2");
+      sh.textContent = "输入失效时的安全输出";
+      const shint = document.createElement("p");
+      shint.className = "hint";
+      shint.textContent = "任一输入信号读失败或超时时，运行会锁进故障。输出先回到关断或量程下限，再用下面的列表覆盖。列表适合必须打开的泄放通路。复位前不会重新进入运行。";
+      const timeout = field(plant.safety.stale_timeout_s);
+      timeout.type = "number";
+      timeout.step = "any";
+      timeout.style.maxWidth = "120px";
+      const timeoutRow = document.createElement("div");
+      timeoutRow.className = "row";
+      const label = document.createElement("span");
+      label.textContent = "数据有效时间（秒）";
+      timeoutRow.append(label, timeout);
+      const sTable = document.createElement("table");
+      const sBody = document.createElement("tbody");
+      sBody.id = "safetyRows";
+      (plant.safety.on_input_fault || []).forEach((item) => sBody.appendChild(safetyRow(item)));
+      sTable.appendChild(sBody);
+      const sActions = document.createElement("div");
+      sActions.className = "row";
+      sActions.style.marginTop = "10px";
+      sActions.appendChild(btn("添加安全输出", "ghost", () => {
+        sBody.appendChild(safetyRow({ signal: signalOptions("output")[0] || "", value: 0 }));
+      }));
+      sActions.appendChild(btn("保存安全策略", "", async () => {
+        const on_input_fault = [...sBody.querySelectorAll("tr")].map((row) => ({
+          signal: row.querySelector("[data-sig]").value,
+          value: row.querySelector("[data-val]").value
+        })).filter((item) => item.signal);
+        const result = await put("/api/safety", {
+          stale_timeout_s: Number(timeout.value),
+          on_input_fault
+        });
+        showMsg("safetyMsg", result.msg, result.ok);
+        if (result.ok) await reload();
+      }));
+      const sMsg = document.createElement("div");
+      sMsg.id = "safetyMsg";
+      sMsg.className = "msg";
+      safety.append(sh, shint, timeoutRow, sTable, sActions, sMsg);
+      panel.appendChild(safety);
+    }
+
+    function conditionControl(signalName, value) {
+      const spec = plant.signals[signalName];
+      if (spec && spec.channel_type === "di") {
+        return select([["true", "通"], ["false", "断"]], String(value) === "false" || value === false ? "false" : "true");
       }
+      const input = field(value);
+      input.type = "number";
+      input.step = "any";
+      return input;
     }
 
-    init();
+    function actionControl(signalName, value) {
+      const spec = plant.signals[signalName];
+      if (spec && spec.channel_type === "do") {
+        const chosen = value === true || value === "true" || value === 1 || value === "1";
+        return select([["true", "开"], ["false", "关"]], chosen ? "true" : "false");
+      }
+      const input = field(value);
+      input.type = "number";
+      input.step = "any";
+      return input;
+    }
+
+    function rulePayload(enabled, name, level, whenSig, op, whenVal, actionSig, actionVal) {
+      return {
+        enabled: enabled.checked,
+        name: name.value.trim() || "未命名规则",
+        level: level.value,
+        when: { signal: whenSig.value, op: op.value, value: whenVal.value },
+        actions: [{ signal: actionSig.value, value: actionVal.value }]
+      };
+    }
+
+    function ruleRow(rule) {
+      const tr = document.createElement("tr");
+      const enabled = document.createElement("input");
+      enabled.type = "checkbox";
+      enabled.checked = !!rule.enabled;
+      const name = field(rule.name);
+      const level = select([["normal", "普通"], ["safety", "安全"]], rule.level);
+      const whenSig = select(signalOptions("input").map((item) => [item, item]), rule.when.signal);
+      const op = select([">", ">=", "<", "<=", "==", "!="].map((item) => [item, item]), rule.when.op);
+      let whenVal = conditionControl(whenSig.value, rule.when.value);
+      const actionSig = select(signalOptions("output").map((item) => [item, item]), (rule.actions[0] || {}).signal);
+      let actionVal = actionControl(actionSig.value, (rule.actions[0] || {}).value);
+      whenSig.addEventListener("change", () => {
+        const next = conditionControl(whenSig.value, whenVal.value);
+        whenVal.replaceWith(next);
+        whenVal = next;
+      });
+      actionSig.addEventListener("change", () => {
+        const next = actionControl(actionSig.value, actionVal.value);
+        actionVal.replaceWith(next);
+        actionVal = next;
+      });
+      const cond = document.createElement("div");
+      cond.className = "row";
+      cond.append(whenSig, op, whenVal);
+      const act = document.createElement("div");
+      act.className = "row";
+      act.append(actionSig, actionVal);
+      const ops = document.createElement("div");
+      ops.className = "row";
+      ops.appendChild(btn("保存", "ghost", async () => {
+        const result = await put("/api/logic/" + rule.id, rulePayload(enabled, name, level, whenSig, op, whenVal, actionSig, actionVal));
+        showMsg("logicMsg", result.msg, result.ok);
+        if (result.ok) await reload();
+      }));
+      ops.appendChild(btn("删除", "danger", async () => {
+        const result = await api("/api/logic/" + rule.id, { method: "DELETE" });
+        showMsg("logicMsg", result.msg, result.ok);
+        if (result.ok) await reload();
+      }));
+      const cells = [enabled, name, level, cond, act, ops];
+      cells.forEach((node) => {
+        const td = document.createElement("td");
+        td.appendChild(node);
+        tr.appendChild(td);
+      });
+      return tr;
+    }
+
+    function ruleDraft() {
+      const tr = document.createElement("tr");
+      const enabled = document.createElement("input");
+      enabled.type = "checkbox";
+      enabled.checked = true;
+      const name = field("");
+      name.placeholder = "新规则";
+      const level = select([["normal", "普通"], ["safety", "安全"]], "normal");
+      const inputs = signalOptions("input");
+      const outputs = signalOptions("output");
+      const whenSig = select(inputs.map((item) => [item, item]), inputs[0] || "");
+      const op = select([">", ">=", "<", "<=", "==", "!="].map((item) => [item, item]), ">");
+      let whenVal = conditionControl(whenSig.value, 0);
+      const actionSig = select(outputs.map((item) => [item, item]), outputs[0] || "");
+      let actionVal = actionControl(actionSig.value, false);
+      whenSig.addEventListener("change", () => {
+        const next = conditionControl(whenSig.value, whenVal.value);
+        whenVal.replaceWith(next);
+        whenVal = next;
+      });
+      actionSig.addEventListener("change", () => {
+        const next = actionControl(actionSig.value, actionVal.value);
+        actionVal.replaceWith(next);
+        actionVal = next;
+      });
+      const cond = document.createElement("div");
+      cond.className = "row";
+      cond.append(whenSig, op, whenVal);
+      const act = document.createElement("div");
+      act.className = "row";
+      act.append(actionSig, actionVal);
+      const ops = btn("添加规则", "", async () => {
+        const result = await post("/api/logic", rulePayload(enabled, name, level, whenSig, op, whenVal, actionSig, actionVal));
+        showMsg("logicMsg", result.msg, result.ok);
+        if (result.ok) await reload();
+      });
+      [enabled, name, level, cond, act, ops].forEach((node) => {
+        const td = document.createElement("td");
+        td.appendChild(node);
+        tr.appendChild(td);
+      });
+      return tr;
+    }
+
+    function safetyRow(item) {
+      const tr = document.createElement("tr");
+      const sig = select(signalOptions("output").map((name) => [name, name]), item.signal);
+      sig.dataset.sig = "1";
+      const val = actionControl(sig.value, item.value);
+      val.dataset.val = "1";
+      sig.addEventListener("change", () => {
+        const next = actionControl(sig.value, val.value);
+        next.dataset.val = "1";
+        val.replaceWith(next);
+      });
+      const del = btn("移除", "danger", () => tr.remove());
+      [sig, val, del].forEach((node) => {
+        const td = document.createElement("td");
+        td.appendChild(node);
+        tr.appendChild(td);
+      });
+      return tr;
+    }
+
+    function renderLink() {
+      const panel = $("panel-link");
+      panel.innerHTML = "";
+      const card = document.createElement("section");
+      card.className = "card";
+      const heading = document.createElement("h2");
+      heading.textContent = "通信与电解电源";
+      const hint = document.createElement("p");
+      hint.className = "hint";
+      hint.textContent = "电解电源走单独的 RS485 设定寄存器，不占用 AO 通道。保存后，下一次扫描使用新的波特率和超时。";
+      const baud = field(plant.baudrate);
+      baud.type = "number";
+      const scan = field(plant.scan_interval);
+      scan.type = "number";
+      scan.step = "any";
+      const timeout = field(plant.io_timeout);
+      timeout.type = "number";
+      timeout.step = "any";
+      const form = document.createElement("div");
+      form.className = "grid";
+      [["波特率", baud], ["扫描周期（秒）", scan], ["通信超时（秒）", timeout]].forEach(([label, input]) => {
+        const wrap = document.createElement("label");
+        wrap.className = "channel";
+        wrap.append(document.createTextNode(label));
+        input.style.marginTop = "8px";
+        input.style.width = "100%";
+        wrap.appendChild(input);
+        form.appendChild(wrap);
+      });
+      const ports = document.createElement("tbody");
+      ports.id = "portRows";
+      Object.keys(plant.ports).forEach((alias) => ports.appendChild(portRow(alias, plant.ports[alias])));
+      const el = plant.electrolyzer;
+      const enabled = document.createElement("input");
+      enabled.type = "checkbox";
+      enabled.checked = !!el.enabled;
+      const elPort = field(el.port);
+      const elSlave = field(el.slave_id);
+      elSlave.type = "number";
+      const elReg = field(el.setpoint_register);
+      const elScale = field(el.scale);
+      elScale.type = "number";
+      elScale.step = "any";
+      const elUnit = field(el.unit);
+      const elMin = field(el.min);
+      elMin.type = "number";
+      elMin.step = "any";
+      const elMax = field(el.max);
+      elMax.type = "number";
+      elMax.step = "any";
+      const elGrid = document.createElement("div");
+      elGrid.className = "grid";
+      const enableWrap = document.createElement("label");
+      enableWrap.className = "channel";
+      enableWrap.append(document.createTextNode("启用电解电源"), enabled);
+      elGrid.appendChild(enableWrap);
+      [["串口别名", elPort], ["从站", elSlave], ["设定寄存器", elReg], ["倍率", elScale], ["单位", elUnit], ["最小", elMin], ["最大", elMax]].forEach(([label, input]) => {
+        const wrap = document.createElement("label");
+        wrap.className = "channel";
+        wrap.append(document.createTextNode(label));
+        input.style.marginTop = "8px";
+        input.style.width = "100%";
+        wrap.appendChild(input);
+        elGrid.appendChild(wrap);
+      });
+      const actions = document.createElement("div");
+      actions.className = "row";
+      actions.style.marginTop = "12px";
+      actions.appendChild(btn("添加串口", "ghost", () => ports.appendChild(portRow("", ""))));
+      actions.appendChild(btn("保存通信配置", "", async () => {
+        const portMap = {};
+        [...ports.querySelectorAll("tr")].forEach((row) => {
+          const alias = row.querySelector("[data-alias]").value.trim();
+          const path = row.querySelector("[data-path]").value.trim();
+          if (alias) portMap[alias] = path;
+        });
+        const result = await put("/api/settings", {
+          baudrate: Number(baud.value),
+          scan_interval: Number(scan.value),
+          io_timeout: Number(timeout.value),
+          ports: portMap,
+          electrolyzer: {
+            enabled: enabled.checked,
+            port: elPort.value.trim(),
+            slave_id: Number(elSlave.value),
+            setpoint_register: elReg.value.trim(),
+            scale: Number(elScale.value),
+            unit: elUnit.value,
+            min: Number(elMin.value),
+            max: Number(elMax.value)
+          }
+        });
+        showMsg("linkMsg", result.msg, result.ok);
+        if (result.ok) await reload();
+      }));
+      const msg = document.createElement("div");
+      msg.id = "linkMsg";
+      msg.className = "msg";
+      const portTable = document.createElement("table");
+      portTable.appendChild(ports);
+      card.append(heading, hint, form, portTable, elGrid, actions, msg);
+      panel.appendChild(card);
+    }
+
+    function portRow(alias, path) {
+      const tr = document.createElement("tr");
+      const a = field(alias);
+      a.dataset.alias = "1";
+      const p = field(path);
+      p.dataset.path = "1";
+      const del = btn("移除", "danger", () => tr.remove());
+      [a, p, del].forEach((node) => {
+        const td = document.createElement("td");
+        td.appendChild(node);
+        tr.appendChild(td);
+      });
+      return tr;
+    }
+
+    renderTabs();
+    reload().catch((error) => {
+      $("panel-run").classList.add("active");
+      $("panel-run").textContent = "加载失败：" + error.message;
+    });
+    setInterval(async () => {
+      try {
+        runtime = await api("/api/runtime");
+        paintRuntime();
+      } catch (error) {
+        /* 下一轮再取 */
+      }
+    }, 1000);
   </script>
 </body>
 </html>

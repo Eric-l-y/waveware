@@ -1,44 +1,83 @@
 # Waveware
 
-基于 Flask + pymodbus 的 RS485 / Modbus 通道控制 Web 服务，提供 AO（模拟量输出）写入、AI / DI 读取、DO 开关控制以及 PID 参数管理。
+树莓派上的制氢设备主控。通道接线、信号名字和控制规则分开存放，模块数量变化时只改配置。
 
-## 目录结构
+## 目录
 
 ```
 waveware/
-├── app.py                  # Flask 入口，注册蓝图并渲染首页
-├── config.json             # 串口、通道映射、PID 参数配置
-├── state.py                # 全局 PID 控制器实例
-├── README.md
-├── .gitignore
+├── app.py                      # Flask 入口，启动扫描线程
+├── config.json                 # 串口、通道、信号、规则、安全输出、电解电源
+├── state.py                    # PID 实例（参数接口仍保留）
+├── templates/index.html        # 运行页与配置页
 ├── routes/
-│   ├── ao_routes.py        # AO 列表、写入、配置接口
-│   ├── ai_routes.py        # AI 读取接口
-│   ├── do_routes.py        # DO 开关接口
-│   ├── di_routes.py        # DI 读取接口
-│   ├── pid_routes.py       # PID 参数读写接口
-│   └── auto_routes.py      # 自动控制路由（预留）
-├── services/
-│   └── auto_control.py     # 后台自动控制线程（预留）
-├── modules/
-│   ├── modbus_common.py    # 串口客户端与端口锁
-│   ├── modbus_ao.py        # AO 通道写入
-│   ├── modbus_ai.py        # AI 通道读取
-│   ├── modbus_do.py        # DO 通道写入
-│   ├── modbus_di.py        # DI 通道读取
-│   ├── channel_manager.py  # 配置文件读写
-│   └── pid.py              # PID 控制器实现
-└── templates/
-    └── index.html          # Web 控制面板页面
+│   ├── channel_routes.py       # AI / DI / AO / DO 增删改，待机时测试输出
+│   ├── signal_routes.py        # 信号名绑定
+│   ├── logic_routes.py         # 规则、安全输出、通信参数
+│   ├── auto_routes.py          # 运行状态、待机/运行、电源设定
+│   ├── ai_routes.py            # 兼容：按通道读 AI
+│   ├── di_routes.py            # 兼容：按通道读 DI
+│   ├── ao_routes.py            # 兼容：AO 列表、写入、配置
+│   ├── do_routes.py            # 兼容：按通道写 DO
+│   └── pid_routes.py           # PID 参数读写
+├── services/auto_control.py    # 扫描循环：读输入、执行规则、写输出
+└── modules/
+    ├── channel_manager.py      # 配置读写
+    ├── logic_engine.py         # 规则判断
+    ├── modbus_common.py        # 串口客户端与端口锁
+    ├── modbus_ai.py            # AI 读取
+    ├── modbus_di.py            # DI 读取
+    ├── modbus_ao.py            # AO 写入
+    ├── modbus_do.py            # DO 写入
+    ├── electrolyzer.py         # 电解电源设定值
+    └── pid.py                  # PID 控制器
 ```
 
-## 环境要求
+## 三层
 
-- Python 3.9+
-- Flask
-- pymodbus
+- **通道**：端口、从站、寄存器、功能码、倍率、量程。AI、DI、AO、DO 各有配置页，可以增删。
+- **信号**：`槽温 → AI-3`，`进水阀 → DO-2`，`电解电源设定 → 电解电源`。规则只写信号名。
+- **逻辑**：一条规则是一个输入条件和一个输出动作。同级规则里，靠后的覆盖靠前的。安全规则在普通规则之后执行，因此盖过普通动作和触摸屏下发的电源设定。
 
-## 安装与运行
+运行页只切换待机/运行，并下发电解电源设定。运行和故障期间，配置页不能直接写 AO/DO。
+
+任一输入信号读失败或超过有效时间，状态锁为故障。输出先回到关断或量程下限，再用「输入失效时的安全输出」覆盖。回到待机后才能再次运行。
+
+## 页面
+
+浏览器打开 http://127.0.0.1:5000 。
+
+| 页 | 作用 |
+| --- | --- |
+| 运行 | 待机/运行、电源设定、信号实时值 |
+| AI / DI / AO / DO | 通道增删改；AO、DO 可在待机时测试写入 |
+| 信号 | 把名字绑定到通道或电解电源设定 |
+| 逻辑 | 编辑规则，以及输入失效时的安全输出 |
+| 通信 | 串口、波特率、扫描周期、通信超时、电解电源寄存器 |
+
+## 配置
+
+`config.json` 主要字段：
+
+- `ports`：串口别名到设备路径，例如 `"A": "/dev/rs485_portA"`。
+- `baudrate`：波特率，默认 9600，8N1。
+- `scan_interval`：扫描周期，秒，范围 0.1–5。
+- `io_timeout`：单次串口超时，秒，范围 0.1–3。
+- `channels`：按 `ai` / `di` / `ao` / `do` 分组。
+  - `enabled`、`desc`、`port`、`slave_id`、`register`（`0x` 开头）
+  - `function`：AI 为 `holding` 或 `input`；DI 为 `discrete`、`holding` 或 `coil`；AO 为 `holding`；DO 为 `holding` 或 `coil`
+  - `scale`、`offset`：AI 工程值 = 原始值 × 倍率 + 偏移。AO 写入值 = 工程值 × 倍率
+  - `unit`、`min`、`max`
+- `signals`：信号名到通道或电解电源的绑定。
+- `electrolyzer`：电解电源的串口、从站、设定寄存器、倍率与量程。
+- `logic`：规则列表。`level` 为 `normal` 或 `safety`。
+- `safety.stale_timeout_s`：输入数据有效时间。
+- `safety.on_input_fault`：故障时要覆盖的输出。
+- `pid`：保留的 PID 参数，当前扫描循环不使用它。
+
+现有 4 路 AO 的倍率为 1000，写入保持寄存器。同一串口通过端口锁串行访问，连接会复用。
+
+## 运行
 
 ```bash
 cd waveware
@@ -48,47 +87,31 @@ pip install flask pymodbus
 python app.py
 ```
 
-服务默认监听 `0.0.0.0:5000`，浏览器访问 http://127.0.0.1:5000 。
-
-## 配置说明
-
-`config.json` 主要字段：
-
-- `ports`：串口别名到实际设备路径的映射，例如 `"A": "/dev/rs485_portA"`。
-- `baudrate`：串口波特率，默认 9600，8N1，超时 1 秒。
-- `devices`：按 `ao` / `ai` / `do` / `di` 分组的通道配置：
-  - `enabled`：是否启用
-  - `port`：串口别名（对应 `ports` 中的 key）
-  - `slave_id`：Modbus 从站地址
-  - `register`：寄存器地址，十六进制字符串，如 `"0x0000"`
-  - `unit`：单位（AO 使用，如 `V`）
-  - `min` / `max`：量程范围
-  - `scale`：AI 换算系数（可选，默认 1.0）
-- `pid`：PID 参数（`kp`、`ki`、`kd`、`setpoint`、`output_min`、`output_max`）以及反馈 AI、输出 AO 通道编号。
-
-所有通道走同一串口时通过 `modbus_common.get_port_lock()` 加锁，避免并发访问冲突。
+服务监听 `0.0.0.0:5000`。运行用户需要有串口访问权限，`ports` 里的路径要和树莓派上的设备一致。
 
 ## HTTP 接口
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/` | 控制面板页面 |
-| GET | `/api/ao_list` | 已启用的 AO 通道列表 |
-| POST | `/api/output/ao/<dev_id>` | 写入 AO 值，body: `{"value": 5.0}` |
-| GET | `/api/ao_config` | 全部 AO 通道配置 |
-| POST | `/api/ao_config/<dev_id>` | 更新指定 AO 通道配置 |
-| GET | `/api/input/ai/<dev_id>` | 读取 AI 值 |
-| POST | `/api/do/<dev_id>` | DO 开关，body: `{"on": true}` |
-| GET | `/api/di/<dev_id>` | 读取 DI 状态 |
-| GET / POST | `/api/pid` | 读取 / 更新 PID 参数 |
-
-## 页面功能
-
-- **AO 输出区**：列出所有启用的 AO 通道，输入数值后点击写入，数值按 `value * 1000` 写入保持寄存器。
-- **AO 配置区**：编辑每个 AO 通道的启用状态、描述、单位、量程、串口、从站地址与寄存器地址，保存后写入 `config.json`。
-
-## 注意事项
-
-- 串口设备路径需要与实际硬件一致，且运行用户需要有串口访问权限。
-- `pymodbus` 版本差异可能导致 `slave` 参数名称变化（旧版本使用 `unit`），如报错请按实际版本调整。
-- PID 参数在运行时保存在内存中，同时会持久化到 `config.json`；进程重启后从文件加载。
+| GET | `/` | 控制面板 |
+| GET | `/api/bootstrap` | 通道、信号、规则、通信参数和运行状态 |
+| GET | `/api/runtime` | 模式、故障原因、电源设定、信号值 |
+| POST | `/api/runtime/mode` | `{"mode":"run"}`，故障锁定时拒绝 |
+| POST | `/api/runtime/reset` | 回到待机 |
+| POST | `/api/runtime/power` | `{"value":25}`，按电解电源量程限制 |
+| GET / POST | `/api/channels/<kind>` | 列出或新增通道，`kind` 为 `ai` `di` `ao` `do` |
+| PUT / DELETE | `/api/channels/<kind>/<id>` | 修改或删除通道 |
+| POST | `/api/channels/<kind>/<id>/test` | 待机时测试 AO 或 DO |
+| GET / POST | `/api/signals` | 列出或保存信号 |
+| DELETE | `/api/signals/<name>` | 删除信号 |
+| GET / POST | `/api/logic` | 列出或新增规则 |
+| PUT / DELETE | `/api/logic/<id>` | 修改或删除规则 |
+| GET / PUT | `/api/safety` | 读取或保存安全输出 |
+| GET / PUT | `/api/settings` | 读取或保存串口与电解电源 |
+| GET | `/api/input/ai/<id>` | 直接读一路 AI |
+| GET | `/api/di/<id>` | 直接读一路 DI |
+| GET | `/api/ao_list` | 已启用的 AO |
+| POST | `/api/output/ao/<id>` | 待机时写 AO，`{"value":5.0}` |
+| GET / POST | `/api/ao_config`、`/api/ao_config/<id>` | 读取或修改 AO 配置 |
+| POST | `/api/do/<id>` | 待机时写 DO，`{"on":true}` |
+| GET / POST | `/api/pid` | 读取或更新 PID 参数 |
