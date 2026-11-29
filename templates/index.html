@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Waveware 控制面板</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #f5f7fa;
+      color: #1f2937;
+    }
+    header {
+      background: #ffffff;
+      border-bottom: 1px solid #e5e7eb;
+      padding: 18px 28px;
+    }
+    header h1 { margin: 0; font-size: 20px; font-weight: 600; }
+    header p { margin: 6px 0 0; font-size: 13px; color: #6b7280; }
+    main { max-width: 1080px; margin: 24px auto; padding: 0 20px 40px; }
+    .card {
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 20px 22px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.04);
+    }
+    .card h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+    .card .hint { margin: 0 0 16px; font-size: 12px; color: #6b7280; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+    .channel {
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 14px;
+      background: #fafbfc;
+    }
+    .channel .name { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+    .row { display: flex; align-items: center; gap: 8px; }
+    input[type="number"], input[type="text"] {
+      width: 100%;
+      min-width: 0;
+      padding: 7px 9px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+      color: #1f2937;
+    }
+    .unit { font-size: 12px; color: #6b7280; white-space: nowrap; }
+    button {
+      border: 0;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 13px;
+      cursor: pointer;
+      background: #2563eb;
+      color: #fff;
+    }
+    button:hover { background: #1d4ed8; }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
+    button.ghost { background: #eef2ff; color: #3730a3; }
+    button.ghost:hover { background: #e0e7ff; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid #eef0f3; text-align: left; }
+    th { color: #6b7280; font-weight: 500; white-space: nowrap; }
+    td input[type="checkbox"] { width: 15px; height: 15px; }
+    .msg { margin-top: 12px; font-size: 13px; min-height: 18px; }
+    .msg.ok { color: #15803d; }
+    .msg.err { color: #b91c1c; }
+    .empty { color: #9ca3af; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Waveware 控制面板</h1>
+    <p>RS485 / Modbus 通道监控</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>AO 输出区</h2>
+      <p class="hint">仅显示已启用的模拟量输出通道，输入数值后写入设备。</p>
+      <div class="grid" id="aoOutput"></div>
+      <div class="msg" id="outputMsg"></div>
+    </section>
+
+    <section class="card">
+      <h2>AO 配置区</h2>
+      <p class="hint">修改后点击对应行的“保存”，配置写入 config.json，页面同时刷新。</p>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>通道</th><th>启用</th><th>描述</th><th>串口</th>
+              <th>从站</th><th>寄存器</th><th>单位</th><th>最小</th><th>最大</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="aoConfig"></tbody>
+        </table>
+      </div>
+      <div class="msg" id="configMsg"></div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function showMsg(id, text, ok) {
+      const el = $(id);
+      el.textContent = text;
+      el.className = 'msg ' + (ok ? 'ok' : 'err');
+    }
+
+    async function api(url, options) {
+      const res = await fetch(url, options);
+      return await res.json();
+    }
+
+    async function loadOutput() {
+      const data = await api('/api/ao_list');
+      const box = $('aoOutput');
+      box.innerHTML = '';
+      if (!Array.isArray(data) || data.length === 0) {
+        box.innerHTML = '<div class="empty">暂无已启用的 AO 通道</div>';
+        return;
+      }
+      data.forEach(ch => {
+        const div = document.createElement('div');
+        div.className = 'channel';
+        div.innerHTML =
+          '<div class="name">' + ch.desc + ' <span class="unit">#' + ch.id + '</span></div>' +
+          '<div class="row">' +
+            '<input type="number" step="any" id="val-' + ch.id + '" value="0" min="' + ch.min + '" max="' + ch.max + '">' +
+            '<span class="unit">' + ch.unit + '</span>' +
+            '<button type="button" id="btn-' + ch.id + '">写入</button>' +
+          '</div>';
+        box.appendChild(div);
+        $('btn-' + ch.id).addEventListener('click', async () => {
+          const raw = $('val-' + ch.id).value;
+          const value = Number(raw);
+          if (raw === '' || Number.isNaN(value)) {
+            showMsg('outputMsg', '请输入有效数字', false);
+            return;
+          }
+          if (value < Number(ch.min) || value > Number(ch.max)) {
+            showMsg('outputMsg', '数值需在 ' + ch.min + ' ~ ' + ch.max + ' 之间', false);
+            return;
+          }
+          const btn = $('btn-' + ch.id);
+          btn.disabled = true;
+          try {
+            const r = await api('/api/output/ao/' + ch.id, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ value: value })
+            });
+            showMsg('outputMsg', '通道 ' + ch.id + '：' + r.msg, r.ok);
+          } catch (e) {
+            showMsg('outputMsg', '请求失败：' + e.message, false);
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+    }
+
+    async function loadConfig() {
+      const data = await api('/api/ao_config');
+      const tbody = $('aoConfig');
+      tbody.innerHTML = '';
+      const ids = Object.keys(data || {});
+      if (ids.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="10" class="empty">暂无 AO 通道配置</td></tr>';
+        return;
+      }
+      ids.forEach(id => {
+        const d = data[id];
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>#' + id + '</td>' +
+          '<td><input type="checkbox" id="en-' + id + '" ' + (d.enabled ? 'checked' : '') + '></td>' +
+          '<td><input type="text" id="desc-' + id + '" value="' + (d.desc || '') + '"></td>' +
+          '<td><input type="text" id="port-' + id + '" value="' + (d.port || '') + '" style="width:52px"></td>' +
+          '<td><input type="number" id="slave-' + id + '" value="' + (d.slave_id || 1) + '" style="width:62px"></td>' +
+          '<td><input type="text" id="reg-' + id + '" value="' + (d.register || '') + '" style="width:88px"></td>' +
+          '<td><input type="text" id="unit-' + id + '" value="' + (d.unit || '') + '" style="width:52px"></td>' +
+          '<td><input type="number" step="any" id="min-' + id + '" value="' + (d.min ?? 0) + '" style="width:70px"></td>' +
+          '<td><input type="number" step="any" id="max-' + id + '" value="' + (d.max ?? 10) + '" style="width:70px"></td>' +
+          '<td><button type="button" class="ghost" id="save-' + id + '">保存</button></td>';
+        tbody.appendChild(tr);
+        $('save-' + id).addEventListener('click', async () => {
+          const payload = {
+            enabled: $('en-' + id).checked,
+            desc: $('desc-' + id).value,
+            port: $('port-' + id).value,
+            slave_id: Number($('slave-' + id).value),
+            register: $('reg-' + id).value,
+            unit: $('unit-' + id).value,
+            min: Number($('min-' + id).value),
+            max: Number($('max-' + id).value)
+          };
+          const btn = $('save-' + id);
+          btn.disabled = true;
+          try {
+            const r = await api('/api/ao_config/' + id, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            showMsg('configMsg', '通道 ' + id + '：' + r.msg, r.ok);
+            await Promise.all([loadOutput(), loadConfig()]);
+          } catch (e) {
+            showMsg('configMsg', '请求失败：' + e.message, false);
+            btn.disabled = false;
+          }
+        });
+      });
+    }
+
+    async function init() {
+      try {
+        await Promise.all([loadOutput(), loadConfig()]);
+      } catch (e) {
+        showMsg('outputMsg', '加载失败：' + e.message, false);
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

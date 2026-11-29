@@ -70,17 +70,17 @@ python app.py
 
 ## HTTP 接口
 
-| 方法         | 路径                        | 说明                             |
-| ---------- | ------------------------- | ------------------------------ |
-| GET        | `/`                       | 控制面板页面                         |
-| GET        | `/api/ao_list`            | 已启用的 AO 通道列表                   |
-| POST       | `/api/output/ao/<dev_id>` | 写入 AO 值，body: `{"value": 5.0}` |
-| GET        | `/api/ao_config`          | 全部 AO 通道配置                     |
-| POST       | `/api/ao_config/<dev_id>` | 更新指定 AO 通道配置                   |
-| GET        | `/api/input/ai/<dev_id>`  | 读取 AI 值                        |
-| POST       | `/api/do/<dev_id>`        | DO 开关，body: `{"on": true}`     |
-| GET        | `/api/di/<dev_id>`        | 读取 DI 状态                       |
-| GET / POST | `/api/pid`                | 读取 / 更新 PID 参数                 |
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/` | 控制面板页面 |
+| GET | `/api/ao_list` | 已启用的 AO 通道列表 |
+| POST | `/api/output/ao/<dev_id>` | 写入 AO 值，body: `{"value": 5.0}` |
+| GET | `/api/ao_config` | 全部 AO 通道配置 |
+| POST | `/api/ao_config/<dev_id>` | 更新指定 AO 通道配置 |
+| GET | `/api/input/ai/<dev_id>` | 读取 AI 值 |
+| POST | `/api/do/<dev_id>` | DO 开关，body: `{"on": true}` |
+| GET | `/api/di/<dev_id>` | 读取 DI 状态 |
+| GET / POST | `/api/pid` | 读取 / 更新 PID 参数 |
 
 ## 页面功能
 
