@@ -57,25 +57,196 @@ waveware/
 
 ## 配置
 
-`config.json` 主要字段：
+在页面里改会写入 `config.json`，直接改文件也会在下一次扫描生效。建议先在「通信」页确认串口，再添加通道，然后绑定信号，最后写规则。通道编号由程序分配，规则里不要写通道号。
 
-- `ports`：串口别名到设备路径，例如 `"A": "/dev/rs485_portA"`。
-- `baudrate`：波特率，默认 9600，8N1。
-- `scan_interval`：扫描周期，秒，范围 0.1–5。
-- `io_timeout`：单次串口超时，秒，范围 0.1–3。
-- `channels`：按 `ai` / `di` / `ao` / `do` 分组。
-  - `enabled`、`desc`、`port`、`slave_id`、`register`（`0x` 开头）
-  - `function`：AI 为 `holding` 或 `input`；DI 为 `discrete`、`holding` 或 `coil`；AO 为 `holding`；DO 为 `holding` 或 `coil`
-  - `scale`、`offset`：AI 工程值 = 原始值 × 倍率 + 偏移。AO 写入值 = 工程值 × 倍率
-  - `unit`、`min`、`max`
-- `signals`：信号名到通道或电解电源的绑定。
-- `electrolyzer`：电解电源的串口、从站、设定寄存器、倍率与量程。
-- `logic`：规则列表。`level` 为 `normal` 或 `safety`。
-- `safety.stale_timeout_s`：输入数据有效时间。
-- `safety.on_input_fault`：故障时要覆盖的输出。
-- `pid`：保留的 PID 参数，当前扫描循环不使用它。
+未接线的通道先取消启用。扫描只读已启用、并且被输入信号绑定的 AI/DI。运行或故障时，只写已绑定的输出信号。
 
-现有 4 路 AO 的倍率为 1000，写入保持寄存器。同一串口通过端口锁串行访问，连接会复用。
+### config.json
+
+```json
+{
+  "ports": { "A": "/dev/rs485_portA", "B": "/dev/rs485_portB" },
+  "baudrate": 9600,
+  "scan_interval": 0.5,
+  "io_timeout": 0.5,
+  "channels": { "ai": {}, "di": {}, "ao": {}, "do": {} },
+  "signals": {},
+  "electrolyzer": {
+    "enabled": false,
+    "port": "B",
+    "slave_id": 1,
+    "setpoint_register": "0x0000",
+    "scale": 1,
+    "unit": "A",
+    "min": 0,
+    "max": 100
+  },
+  "logic": [],
+  "safety": { "stale_timeout_s": 3, "on_input_fault": [] }
+}
+```
+
+| 字段 | 怎么填 |
+| --- | --- |
+| `ports` | 别名到设备路径。通道里的「串口」填别名，例如 `A`，不填路径。别名被通道或电解电源占用时不能删。 |
+| `baudrate` | 全部串口共用的波特率，8N1。范围 1200–256000。不同波特率的模块目前不能同时接。 |
+| `scan_interval` | 扫描周期，秒，0.1–5。默认 0.5。 |
+| `io_timeout` | 一次读写的超时，秒，0.1–3。默认 0.5。 |
+| `channels` | 四类通道。键是通道编号字符串，如 `"1"`。 |
+| `signals` | 信号名到通道或电解电源的绑定。名字 1–32 个字符。 |
+| `electrolyzer` | 电解电源设定寄存器，不占 AO 通道。`enabled` 为 false 时，绑定它的信号写不出去。 |
+| `logic` | 规则。`level` 为 `normal` 或 `safety`。 |
+| `safety.stale_timeout_s` | 输入数据有效时间，秒，0.5–30。超时视为该输入失效。 |
+| `safety.on_input_fault` | 故障时覆盖到这些输出。未列出的输出回到关断或量程下限。 |
+| `pid` | 旧的 PID 参数，扫描循环不使用。 |
+
+同一串口通过端口锁串行访问，连接会复用。从站地址为 1–247。寄存器必须写成 `0x` 开头、最多 4 位十六进制，例如 `0x0010`。
+
+### 四种通道的公共项
+
+| 项 | 说明 |
+| --- | --- |
+| 启用 | 取消启用后，扫描不读、不写这路。绑定了它的输入信号会变成「通道未启用」，运行时进入故障。 |
+| 描述 | 给人看的名字，例如「槽温探头」。逻辑不使用描述。 |
+| 串口 | `ports` 里的别名。 |
+| 从站 | 模块的 Modbus 地址。 |
+| 寄存器 | 这路在模块里的地址，按模块手册填写。 |
+| 功能码 | 见下面各类说明。页面上的中文对应 `holding` 保持寄存器、`input` 输入寄存器、`discrete` 离散输入、`coil` 线圈。 |
+| 单位、最小、最大 | 工程量程。AO 写入和电源设定会限制在最小和最大之间。 |
+
+### AI 模拟量输入
+
+温度、压力等连续量。工程值 = 原始寄存器 × 倍率 + 偏移。
+
+功能码：
+
+- `holding`：功能码 03，读保持寄存器。多数 RS485 模拟量模块用这个。
+- `input`：功能码 04，读输入寄存器。
+
+示例：原始值 253，倍率 `0.1`，偏移 `0`，工程值是 25.3℃。
+
+```json
+"1": {
+  "enabled": true,
+  "desc": "槽温探头",
+  "port": "A",
+  "slave_id": 2,
+  "register": "0x0000",
+  "function": "holding",
+  "scale": 0.1,
+  "offset": 0,
+  "unit": "℃",
+  "min": 0,
+  "max": 100
+}
+```
+
+新增时默认倍率 1、偏移 0、功能码 `holding`。AI 没有测试写入。
+
+### DI 数字量输入
+
+开关、报警触点。读到的值是开或关。
+
+功能码：
+
+- `discrete`：功能码 02，读离散输入。新增时的默认值。
+- `coil`：功能码 01，读线圈。
+- `holding`：功能码 03，寄存器非 0 视为开。
+
+倍率、偏移、量程不参与判断。
+
+```json
+"1": {
+  "enabled": true,
+  "desc": "急停",
+  "port": "A",
+  "slave_id": 3,
+  "register": "0x0000",
+  "function": "discrete",
+  "unit": ""
+}
+```
+
+规则里和 DI 比较时，条件值用「通 / 断」。
+
+### AO 模拟量输出
+
+连续输出，例如 0–10V。写入寄存器的整数 = 工程值 × 倍率，并限制在 0–65535。功能码只有 `holding`，对应功能码 06 写单个保持寄存器。
+
+现有 4 路的倍率是 1000：页面写 `5.0` V，寄存器写入 `5000`。这是为了保留原来模块的换算，新模块要按手册改倍率。
+
+```json
+"1": {
+  "enabled": true,
+  "desc": "比例阀",
+  "port": "A",
+  "slave_id": 1,
+  "register": "0x0000",
+  "function": "holding",
+  "scale": 1000,
+  "offset": 0,
+  "unit": "V",
+  "min": 0,
+  "max": 10
+}
+```
+
+待机时可以在该行填工程值并点「测试」。运行或故障中测试会被拒绝。
+
+### DO 数字量输出
+
+阀门、水泵、加热器等开关。
+
+功能码：
+
+- `holding`：功能码 06，开写 `1`，关写 `0`。新增时的默认值。
+- `coil`：功能码 05，写线圈。
+
+待机时测试值填 `1` 为开、`0` 为关。倍率不参与开关判断。
+
+```json
+"1": {
+  "enabled": true,
+  "desc": "加热器",
+  "port": "A",
+  "slave_id": 4,
+  "register": "0x0000",
+  "function": "holding",
+  "unit": ""
+}
+```
+
+### 信号、规则和安全输出
+
+通道配好后，在「信号」页绑定。方向由通道类型决定：AI、DI 是输入，AO、DO 和电解电源是输出。
+
+```json
+"槽温": { "direction": "input", "source": "channel", "channel_type": "ai", "channel_id": "1" },
+"加热器": { "direction": "output", "source": "channel", "channel_type": "do", "channel_id": "1" },
+"电解电源设定": { "direction": "output", "source": "electrolyzer", "channel_type": "", "channel_id": "" }
+```
+
+一条规则只判断一个输入、写一个输出。`>` `>=` `<` `<=` `==` `!=` 可用。安全规则后执行，会盖过普通规则和运行页的电源设定。输入无效时，这条规则不动作。
+
+```json
+{
+  "name": "超温停加热",
+  "level": "safety",
+  "enabled": true,
+  "when": { "signal": "槽温", "op": ">", "value": 60 },
+  "actions": [{ "signal": "加热器", "value": false }]
+}
+```
+
+开关量动作用 `true` / `false`。模拟量和电源设定用数字。
+
+故障时先把所有输出信号回到安全底值：DO 为关，AO 为该通道最小值，电解电源为它的最小值。`on_input_fault` 里的值再覆盖上去，用来强制打开必须动作的通路。下面的值只是格式示例，阈值和开闭要以设备的安全要求为准。
+
+```json
+"on_input_fault": [{ "signal": "加热器", "value": false }]
+```
+
+仍被信号绑定的通道不能删。仍被规则或安全输出使用的信号不能删。
 
 ## 运行
 

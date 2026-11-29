@@ -57,25 +57,196 @@ Open http://127.0.0.1:5000 .
 
 ## Configuration
 
-Main fields in `config.json`:
+Edits on the pages are written to `config.json`. Editing the file directly takes effect on the next scan. Set the serial ports on the Link page first, then add channels, bind signals, and write rules. Channel numbers are assigned by the program. Rules must not contain channel numbers.
 
-- `ports`: alias to device path, for example `"A": "/dev/rs485_portA"`.
-- `baudrate`: default 9600, 8N1.
-- `scan_interval`: scan period in seconds, 0.1–5.
-- `io_timeout`: per-transaction serial timeout in seconds, 0.1–3.
-- `channels`: grouped as `ai`, `di`, `ao`, and `do`.
-  - `enabled`, `desc`, `port`, `slave_id`, `register` (prefixed with `0x`)
-  - `function`: AI is `holding` or `input`; DI is `discrete`, `holding`, or `coil`; AO is `holding`; DO is `holding` or `coil`
-  - `scale`, `offset`: AI engineering value = raw × scale + offset. AO register value = engineering value × scale
-  - `unit`, `min`, `max`
-- `signals`: signal name bound to a channel or the electrolyzer supply.
-- `electrolyzer`: port, slave, setpoint register, scale, and range of the power supply.
-- `logic`: rule list. `level` is `normal` or `safety`.
-- `safety.stale_timeout_s`: how long an input reading stays valid.
-- `safety.on_input_fault`: outputs overridden while faulted.
-- `pid`: retained PID parameters. The scan loop does not use them.
+Leave a channel disabled until it is wired. The scan reads only enabled AI/DI channels that an input signal binds. While running or faulted, it writes only bound output signals.
 
-The existing four AO channels use a scale of 1000 and write holding registers. Access to one port is serialized by a lock, and the serial client is reused.
+### config.json
+
+```json
+{
+  "ports": { "A": "/dev/rs485_portA", "B": "/dev/rs485_portB" },
+  "baudrate": 9600,
+  "scan_interval": 0.5,
+  "io_timeout": 0.5,
+  "channels": { "ai": {}, "di": {}, "ao": {}, "do": {} },
+  "signals": {},
+  "electrolyzer": {
+    "enabled": false,
+    "port": "B",
+    "slave_id": 1,
+    "setpoint_register": "0x0000",
+    "scale": 1,
+    "unit": "A",
+    "min": 0,
+    "max": 100
+  },
+  "logic": [],
+  "safety": { "stale_timeout_s": 3, "on_input_fault": [] }
+}
+```
+
+| Field | How to set it |
+| --- | --- |
+| `ports` | Alias to device path. A channel's port field is the alias, such as `A`, not the path. An alias used by a channel or the electrolyzer supply cannot be removed. |
+| `baudrate` | Baud rate shared by every port, 8N1, from 1200 to 256000. Modules that use a different baud rate cannot be connected at the same time. |
+| `scan_interval` | Scan period in seconds, 0.1–5. Default 0.5. |
+| `io_timeout` | Timeout of one transaction in seconds, 0.1–3. Default 0.5. |
+| `channels` | The four channel groups. Keys are channel ids such as `"1"`. |
+| `signals` | Signal name bound to a channel or the electrolyzer supply. The name is 1–32 characters. |
+| `electrolyzer` | Setpoint register of the power supply. It does not use an AO channel. While `enabled` is false, a signal bound to it cannot be written. |
+| `logic` | Rules. `level` is `normal` or `safety`. |
+| `safety.stale_timeout_s` | How long an input reading stays valid, in seconds, 0.5–30. An older reading is treated as failed. |
+| `safety.on_input_fault` | Outputs overridden during a fault. Outputs not listed return to off or the low end of their range. |
+| `pid` | Legacy PID parameters. The scan loop does not use them. |
+
+Access to one port is serialized by a lock, and the serial client is reused. Slave ids are 1–247. A register must be a `0x` hex value of at most four digits, for example `0x0010`.
+
+### Fields shared by all four channel types
+
+| Field | Meaning |
+| --- | --- |
+| Enabled | A disabled channel is neither read nor written. An input signal bound to it reports "channel disabled" and starting a run enters fault. |
+| Description | Label for people, such as "cell temperature probe". Rules do not use it. |
+| Port | An alias from `ports`. |
+| Slave | Modbus address of the module. |
+| Register | Address of this point in the module manual. |
+| Function | See each type below. The page labels map to `holding`, `input`, `discrete`, and `coil`. |
+| Unit, min, max | Engineering range. AO writes and the power setpoint are clamped to min and max. |
+
+### AI, analog input
+
+Continuous values such as temperature and pressure. Engineering value = raw register × scale + offset.
+
+Function:
+
+- `holding`: function 03, read holding registers. This is the usual choice for RS485 analog modules.
+- `input`: function 04, read input registers.
+
+Example: raw value 253, scale `0.1`, offset `0` produces 25.3°C.
+
+```json
+"1": {
+  "enabled": true,
+  "desc": "cell temperature",
+  "port": "A",
+  "slave_id": 2,
+  "register": "0x0000",
+  "function": "holding",
+  "scale": 0.1,
+  "offset": 0,
+  "unit": "C",
+  "min": 0,
+  "max": 100
+}
+```
+
+A new AI channel defaults to scale 1, offset 0, and function `holding`. AI has no test write.
+
+### DI, digital input
+
+Switches and alarm contacts. The value is on or off.
+
+Function:
+
+- `discrete`: function 02, read discrete inputs. This is the default for a new DI channel.
+- `coil`: function 01, read coils.
+- `holding`: function 03. A non-zero register is on.
+
+Scale, offset, and range are not used.
+
+```json
+"1": {
+  "enabled": true,
+  "desc": "emergency stop",
+  "port": "A",
+  "slave_id": 3,
+  "register": "0x0000",
+  "function": "discrete",
+  "unit": ""
+}
+```
+
+A rule that compares a DI signal uses on/off as the condition value.
+
+### AO, analog output
+
+Continuous output, such as 0–10 V. The integer written to the register is engineering value × scale, clamped to 0–65535. The only function is `holding`, which is Modbus function 06, write one holding register.
+
+The existing four channels use scale 1000: writing `5.0` V stores `5000` in the register. That preserves the previous module scaling. A new module needs the scale from its manual.
+
+```json
+"1": {
+  "enabled": true,
+  "desc": "proportional valve",
+  "port": "A",
+  "slave_id": 1,
+  "register": "0x0000",
+  "function": "holding",
+  "scale": 1000,
+  "offset": 0,
+  "unit": "V",
+  "min": 0,
+  "max": 10
+}
+```
+
+While idle, enter an engineering value on the row and press Test. Test writes are rejected while running or faulted.
+
+### DO, digital output
+
+On/off devices such as valves, pumps, and heaters.
+
+Function:
+
+- `holding`: function 06. On writes `1`, off writes `0`. This is the default for a new DO channel.
+- `coil`: function 05, write a coil.
+
+While idle, a test value of `1` turns the output on and `0` turns it off. Scale is not used for the on/off value.
+
+```json
+"1": {
+  "enabled": true,
+  "desc": "heater",
+  "port": "A",
+  "slave_id": 4,
+  "register": "0x0000",
+  "function": "holding",
+  "unit": ""
+}
+```
+
+### Signals, rules, and safe outputs
+
+After the channels exist, bind them on the Signals page. Direction follows the channel type: AI and DI are inputs; AO, DO, and the electrolyzer supply are outputs.
+
+```json
+"cell temperature": { "direction": "input", "source": "channel", "channel_type": "ai", "channel_id": "1" },
+"heater": { "direction": "output", "source": "channel", "channel_type": "do", "channel_id": "1" },
+"electrolyzer setpoint": { "direction": "output", "source": "electrolyzer", "channel_type": "", "channel_id": "" }
+```
+
+One rule tests one input and writes one output. Operators are `>` `>=` `<` `<=` `==` `!=`. Safety rules run later and override normal rules and the power setpoint from the Run page. A rule does not act when its input is invalid.
+
+```json
+{
+  "name": "stop heater on high temperature",
+  "level": "safety",
+  "enabled": true,
+  "when": { "signal": "cell temperature", "op": ">", "value": 60 },
+  "actions": [{ "signal": "heater", "value": false }]
+}
+```
+
+Digital actions use `true` / `false`. Analog outputs and the power setpoint use numbers.
+
+On a fault, every output signal first returns to a safe base value: DO off, AO at that channel's minimum, and the electrolyzer supply at its minimum. Values in `on_input_fault` are applied after that, for a path that must be driven to a specific state. The numbers below only show the format. Thresholds and on/off states have to follow the equipment's safety requirements.
+
+```json
+"on_input_fault": [{ "signal": "heater", "value": false }]
+```
+
+A channel still bound to a signal cannot be deleted. A signal still used by a rule or a safe output cannot be deleted.
 
 ## Run
 
