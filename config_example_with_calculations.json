@@ -1,0 +1,138 @@
+{
+  "ports": {
+    "A": "/dev/rs485_portA",
+    "B": "/dev/rs485_portB"
+  },
+  "baudrate": 9600,
+  "scan_interval": 0.5,
+  "io_timeout": 0.5,
+  "channels": {
+    "ai": {
+      "1": {
+        "enabled": true,
+        "desc": "温度探头",
+        "port": "A",
+        "slave_id": 2,
+        "register": "0x0000",
+        "function": "holding",
+        "scale": 0.1,
+        "offset": 0,
+        "unit": "℃",
+        "min": 0,
+        "max": 100
+      }
+    },
+    "ao": {
+      "1": {
+        "enabled": true,
+        "desc": "4-20mA输出",
+        "port": "A",
+        "slave_id": 1,
+        "register": "0x0000",
+        "function": "holding",
+        "scale": 1000,  // 4-20mA对应0-1000
+        "offset": 0,
+        "unit": "mA",
+        "min": 4,
+        "max": 20
+      }
+    },
+    "di": {},
+    "do": {}
+  },
+  "signals": {
+    "温度原始": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "1"
+    },
+    "4-20mA输出": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "1"
+    }
+  },
+  "calculations": {
+    "calc1": {
+      "name": "温度补偿",
+      "enabled": true,
+      "formula": "温度原始 * 1.1 + 2.5",  // 温度补偿公式
+      "inputs": {
+        "温度原始": {
+          "signal": "温度原始",
+          "default": 20
+        }
+      },
+      "output_signal": "补偿后温度",
+      "output_scale": 1,
+      "output_offset": 0,
+      "output_min": 0,
+      "output_max": 150,
+      "output_unit": "℃",
+      "description": "温度传感器补偿计算"
+    },
+    "calc2": {
+      "name": "mA到百分比",
+      "enabled": true,
+      "formula": "(mA输入 - 4) / 16 * 100",  // 4-20mA转0-100%
+      "inputs": {
+        "mA输入": {
+          "signal": "4-20mA输出",
+          "default": 12  // 12mA对应50%
+        }
+      },
+      "output_signal": "百分比输出",
+      "output_scale": 1,
+      "output_offset": 0,
+      "output_min": 0,
+      "output_max": 100,
+      "output_unit": "%",
+      "description": "4-20mA信号转百分比"
+    },
+    "calc3": {
+      "name": "用户输入转4-20mA",
+      "enabled": true,
+      "formula": "用户设定",  // 直接使用用户输入
+      "inputs": {
+        "用户设定": {
+          "signal": "用户设定值",  // 来自用户输入
+          "default": 50
+        }
+      },
+      "output_signal": "mA输出设定",
+      "output_scale": 1,
+      "output_offset": 0,
+      "output_min": 4,
+      "output_max": 20,
+      "output_unit": "mA",
+      "description": "用户输入值转换为4-20mA信号"
+    }
+  },
+  "electrolyzer": {
+    "enabled": false,
+    "port": "B",
+    "slave_id": 1,
+    "setpoint_register": "0x0000",
+    "scale": 1,
+    "unit": "A",
+    "min": 0,
+    "max": 100
+  },
+  "logic": [],
+  "safety": {
+    "stale_timeout_s": 3,
+    "on_input_fault": []
+  },
+  "pid": {
+    "kp": 1.0,
+    "ki": 0.1,
+    "kd": 0.05,
+    "setpoint": 25.0,
+    "output_min": 0,
+    "output_max": 10,
+    "feedback_ai": "1",
+    "output_ao": "1"
+  }
+}

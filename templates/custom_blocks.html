@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>自定义单元块界面</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f5f7fa;
+      color: #1f2937;
+    }
+    header {
+      background: #fff;
+      border-bottom: 1px solid #e5e7eb;
+      padding: 16px 22px;
+    }
+    header h1 { margin: 0; font-size: 20px; font-weight: 600; }
+    header p { margin: 6px 0 0; font-size: 13px; color: #6b7280; }
+    main { max-width: 1200px; margin: 0 auto; padding: 20px; }
+    .mode-control {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .mode-control button {
+      padding: 10px 20px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      background: #fff;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .mode-control button.active {
+      background: #2563eb;
+      color: #fff;
+      border-color: #2563eb;
+    }
+    .mode-control button.edit-mode.active { background: #7c3aed; }
+    .mode-control button.monitor-mode.active { background: #059669; }
+    .hint {
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      border-radius: 6px;
+      padding: 12px;
+      margin: 0 0 20px;
+      font-size: 14px;
+      color: #92400e;
+    }
+    .hint.monitor {
+      background: #d1fae5;
+      border-color: #10b981;
+      color: #065f46;
+    }
+    .blocks-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+    .block {
+      background: #fff;
+      border: 2px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 16px;
+      position: relative;
+      min-height: 160px;
+    }
+    .block.editing {
+      border-color: #7c3aed;
+      border-style: dashed;
+    }
+    .block-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .block-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: #374151;
+    }
+    .block-id {
+      font-size: 12px;
+      color: #6b7280;
+      background: #f3f4f6;
+      padding: 2px 8px;
+      border-radius: 12px;
+    }
+    .block-value {
+      font-size: 32px;
+      font-weight: 700;
+      color: #1f2937;
+      margin: 10px 0;
+      min-height: 40px;
+    }
+    .block-unit {
+      font-size: 14px;
+      color: #6b7280;
+      margin-left: 4px;
+    }
+    .block-error {
+      font-size: 12px;
+      color: #dc2626;
+      margin-top: 4px;
+    }
+    .block-config {
+      background: #f9fafb;
+      border-radius: 6px;
+      padding: 12px;
+      margin-top: 12px;
+      display: none;
+    }
+    .block.editing .block-config {
+      display: block;
+    }
+    .config-form {
+      display: grid;
+      gap: 10px;
+    }
+    .config-row {
+      display: grid;
+      grid-template-columns: 80px 1fr;
+      align-items: center;
+      gap: 8px;
+    }
+    label {
+      font-size: 13px;
+      color: #4b5563;
+    }
+    input, select {
+      padding: 6px 8px;
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    .input-control {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .input-control input {
+      flex: 1;
+    }
+    .input-control button {
+      padding: 6px 12px;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .input-control button:disabled {
+      background: #9ca3af;
+      cursor: not-allowed;
+    }
+    .block-actions {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      display: flex;
+      gap: 4px;
+    }
+    .block-actions button {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: none;
+      background: #f3f4f6;
+      color: #6b7280;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+    }
+    .block-actions button:hover {
+      background: #e5e7eb;
+    }
+    .add-block {
+      border: 2px dashed #d1d5db;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    .add-block:hover {
+      border-color: #2563eb;
+    }
+    .add-block .plus {
+      font-size: 24px;
+      color: #9ca3af;
+      margin-bottom: 8px;
+    }
+    .add-block .text {
+      font-size: 14px;
+      color: #6b7280;
+    }
+    .signals-list {
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 16px;
+      margin-top: 20px;
+    }
+    .signals-list h3 {
+      margin: 0 0 12px;
+      font-size: 16px;
+    }
+    .signals-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 12px;
+    }
+    .signal-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: #f9fafb;
+      border-radius: 6px;
+    }
+    .signal-name {
+      font-weight: 500;
+    }
+    .signal-value {
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>自定义单元块界面</h1>
+    <p>编辑模式下可配置单元块，监控模式下只能操作允许输入的单元</p>
+  </header>
+  <main>
+    <div class="mode-control">
+      <button class="edit-mode active" onclick="switchMode('edit')">编辑模式</button>
+      <button class="monitor-mode" onclick="switchMode('monitor')">监控模式</button>
+    </div>
+    
+    <div class="hint" id="modeHint">
+      编辑模式：可以添加、删除和配置单元块。每个单元块可以绑定到一个信号，显示实时值。输入型单元可以写入值到设备。
+    </div>
+    
+    <div class="blocks-container" id="blocksContainer"></div>
+    
+    <div class="signals-list" id="signalsList" style="display: none;">
+      <h3>可用信号</h3>
+      <div class="signals-grid" id="signalsGrid"></div>
+    </div>
+  </main>
+  
+  <script>
+    let currentMode = 'edit';
+    let blocks = [];
+    let availableSignals = [];
+    let intervalId = null;
+    
+    // 初始化数据
+    async function init() {
+      await loadSignals();
+      loadBlocks();
+      startPolling();
+    }
+    
+    // 加载可用信号
+    async function loadSignals() {
+      try {
+        const response = await fetch('/api/bootstrap');
+        const data = await response.json();
+        availableSignals = (data.runtime?.signals || []).map(signal => ({
+          name: signal.name,
+          value: signal.value,
+          unit: signal.unit,
+          direction: signal.direction,
+          error: signal.error,
+          ok: signal.ok
+        }));
+        updateSignalsList();
+      } catch (error) {
+        console.error('加载信号失败:', error);
+      }
+    }
+    
+    // 更新信号列表显示
+    function updateSignalsList() {
+      const container = document.getElementById('signalsGrid');
+      if (!container) return;
+      
+      container.innerHTML = availableSignals.map(signal => `
+        <div class="signal-item">
+          <span class="signal-name">${signal.name}</span>
+          <span class="signal-value">${formatValue(signal.value)} ${signal.unit || ''}</span>
+        </div>
+      `).join('');
+    }
+    
+    // 格式话值显示
+    function formatValue(value) {
+      if (value === true) return '开';
+      if (value === false) return '关';
+      if (value == null) return '—';
+      return value;
+    }
+    
+    // 加载保存的块配置
+    function loadBlocks() {
+      const saved = localStorage.getItem('customBlocks');
+      if (saved) {
+        blocks = JSON.parse(saved);
+      } else {
+        // 默认示例块
+        blocks = [
+          {
+            id: 'block1',
+            title: '槽温',
+            signalName: '',
+            type: 'display', // display, input, both
+            direction: 'input', // input, output
+            unit: '℃',
+            editableInMonitor: false,
+            editing: false
+          },
+          {
+            id: 'block2',
+            title: '压力',
+            signalName: '',
+            type: 'display',
+            direction: 'input',
+            unit: 'MPa',
+            editableInMonitor: false,
+            editing: false
+          },
+          {
+            id: 'block3',
+            title: '电源设定',
+            signalName: '',
+            type: 'input',
+            direction: 'output',
+            unit: 'A',
+            editableInMonitor: true,
+            editing: false
+          }
+        ];
+      }
+      renderBlocks();
+    }
+    
+    // 保存块配置
+    function saveBlocks() {
+      localStorage.setItem('customBlocks', JSON.stringify(blocks));
+    }
+    
+    // 切换模式
+    function switchMode(mode) {
+      currentMode = mode;
+      
+      // 更新按钮状态
+      document.querySelector('.edit-mode').classList.toggle('active', mode === 'edit');
+      document.querySelector('.monitor-mode').classList.toggle('active', mode === 'monitor');
+      
+      // 更新提示
+      const hint = document.getElementById('modeHint');
+      if (mode === 'edit') {
+        hint.textContent = '编辑模式：可以添加、删除和配置单元块。每个单元块可以绑定到一个信号，显示实时值。输入型单元可以写入值到设备。';
+        hint.className = 'hint';
+        document.getElementById('signalsList').style.display = 'block';
+      } else {
+        hint.textContent = '监控模式：只能操作允许输入的单元块（绿色边框）。其他单元块仅用于显示实时值。';
+        hint.className = 'hint monitor';
+        document.getElementById('signalsList').style.display = 'none';
+        
+        // 退出所有编辑状态
+        blocks.forEach(block => block.editing = false);
+      }
+      
+      renderBlocks();
+    }
+    
+    // 渲染所有块
+    function renderBlocks() {
+      const container = document.getElementById('blocksContainer');
+      if (!container) return;
+      
+      const blocksHtml = blocks.map(block => renderBlock(block)).join('');
+      const addButton = currentMode === 'edit' ? `
+        <div class="block add-block" onclick="addBlock()">
+          <div class="plus">+</div>
+          <div class="text">添加单元块</div>
+        </div>
+      ` : '';
+      
+      container.innerHTML = blocksHtml + addButton;
+    }
+    
+    // 渲染单个块
+    function renderBlock(block) {
+      const signal = availableSignals.find(s => s.name === block.signalName);
+      const currentValue = signal ? signal.value : null;
+      const hasError = signal && !signal.ok;
+      const errorText = signal ? signal.error : '未绑定信号';
+      
+      const isInputBlock = block.type === 'input' || block.type === 'both';
+      const canEditInMonitor = block.editableInMonitor && block.direction === 'output';
+      const showInputControl = (currentMode === 'edit' && isInputBlock) || 
+                              (currentMode === 'monitor' && canEditInMonitor);
+      
+      let borderStyle = '';
+      if (currentMode === 'monitor' && canEditInMonitor) {
+        borderStyle = 'border-color: #059669;';
+      }
+      
+      return `
+        <div class="block ${block.editing ? 'editing' : ''}" id="block-${block.id}" style="${borderStyle}">
+          <div class="block-actions">
+            ${currentMode === 'edit' ? `
+              <button onclick="editBlock('${block.id}')" title="编辑">✏️</button>
+              <button onclick="deleteBlock('${block.id}')" title="删除">🗑️</button>
+            ` : ''}
+          </div>
+          
+          <div class="block-header">
+            <div class="block-title">${block.title}</div>
+            <div class="block-id">${block.id}</div>
+          </div>
+          
+          <div class="block-value">
+            ${formatValue(currentValue)}<span class="block-unit">${block.unit}</span>
+          </div>
+          
+          ${hasError ? `<div class="block-error">${errorText}</div>` : ''}
+          
+          ${signalName ? `<div style="font-size: 12px; color: #6b7280;">信号: ${block.signalName}</div>` : ''}
+          
+          ${showInputControl ? `
+            <div class="input-control">
+              <input type="number" id="input-${block.id}" placeholder="输入值" step="any">
+              <button onclick="writeValue('${block.id}')" ${!block.signalName ? 'disabled' : ''}>写入</button>
+            </div>
+          ` : ''}
+          
+          <div class="block-config">
+            <div class="config-form">
+              <div class="config-row">
+                <label>标题:</label>
+                <input type="text" value="${block.title}" onchange="updateBlock('${block.id}', 'title', this.value)">
+              </div>
+              <div class="config-row">
+                <label>信号:</label>
+                <select onchange="updateBlock('${block.id}', 'signalName', this.value)">
+                  <option value="">-- 选择信号 --</option>
+                  ${availableSignals.filter(s => s.direction === block.direction).map(s => `
+                    <option value="${s.name}" ${s.name === block.signalName ? 'selected' : ''}>
+                      ${s.name} (${s.direction === 'input' ? '输入' : '输出'})
+                    </option>
+                  `).join('')}
+                </select>
+              </div>
+              <div class="config-row">
+                <label>类型:</label>
+                <select onchange="updateBlock('${block.id}', 'type', this.value)">
+                  <option value="display" ${block.type === 'display' ? 'selected' : ''}>仅显示</option>
+                  <option value="input" ${block.type === 'input' ? 'selected' : ''}>仅输入</option>
+                  <option value="both" ${block.type === 'both' ? 'selected' : ''}>显示+输入</option>
+                </select>
+              </div>
+              <div class="config-row">
+                <label>方向:</label>
+                <select onchange="updateBlock('${block.id}', 'direction', this.value)">
+                  <option value="input" ${block.direction === 'input' ? 'selected' : ''}>输入</option>
+                  <option value="output" ${block.direction === 'output' ? 'selected' : ''}>输出</option>
+                </select>
+              </div>
+              <div class="config-row">
+                <label>单位:</label>
+                <input type="text" value="${block.unit}" onchange="updateBlock('${block.id}', 'unit', this.value)">
+              </div>
+              <div class="config-row">
+                <label>监控可编辑:</label>
+                <input type="checkbox" ${block.editableInMonitor ? 'checked' : ''} 
+                       onchange="updateBlock('${block.id}', 'editableInMonitor', this.checked)">
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    
+    // 添加新块
+    function addBlock() {
+      const newId = 'block' + (blocks.length + 1);
+      const newBlock = {
+        id: newId,
+        title: '新单元块',
+        signalName: '',
+        type: 'display',
+        direction: 'input',
+        unit: '',
+        editableInMonitor: false,
+        editing: true
+      };
+      blocks.push(newBlock);
+      saveBlocks();
+      renderBlocks();
+    }
+    
+    // 编辑块
+    function editBlock(blockId) {
+      blocks.forEach(block => {
+        block.editing = block.id === blockId;
+      });
+      renderBlocks();
+    }
+    
+    // 更新块属性
+    function updateBlock(blockId, property, value) {
+      const block = blocks.find(b => b.id === blockId);
+      if (block) {
+        block[property] = value;
+        saveBlocks();
+        
+        // 如果修改了方向，可能需要清空信号选择
+        if (property === 'direction') {
+          block.signalName = '';
+        }
+      }
+    }
+    
+    // 删除块
+    function deleteBlock(blockId) {
+      if (confirm('确定删除这个单元块吗？')) {
+        blocks = blocks.filter(b => b.id !== blockId);
+        saveBlocks();
+        renderBlocks();
+      }
+    }
+    
+    // 写入值到设备
+    async function writeValue(blockId) {
+      const block = blocks.find(b => b.id === blockId);
+      if (!block || !block.signalName) {
+        alert('请先为单元块绑定信号');
+        return;
+      }
+      
+      const input = document.getElementById(`input-${blockId}`);
+      const value = parseFloat(input.value);
+      if (isNaN(value)) {
+        alert('请输入有效的数值');
+        return;
+      }
+      
+      try {
+        // 这里需要根据信号类型调用不同的API
+        // 简化示例：假设所有输出都通过电解电源设定
+        const response = await fetch('/api/runtime/power', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value: value })
+        });
+        
+        const result = await response.json();
+        if (result.ok) {
+          alert('写入成功');
+          // 刷新数据
+          await loadSignals();
+          renderBlocks();
+        } else {
+          alert('写入失败: ' + result.msg);
+        }
+      } catch (error) {
+        alert('写入出错: ' + error.message);
+      }
+    }
+    
+    // 开始轮询更新数据
+    function startPolling() {
+      if (intervalId) clearInterval(intervalId);
+      intervalId = setInterval(async () => {
+        await loadSignals();
+        renderBlocks();
+      }, 2000); // 每2秒更新一次
+    }
+    
+    // 初始化
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
