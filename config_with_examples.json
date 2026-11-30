@@ -1,0 +1,297 @@
+{
+  "ports": {
+    "A": "/dev/rs485_portA",
+    "B": "/dev/rs485_portB"
+  },
+  "baudrate": 9600,
+  "scan_interval": 0.5,
+  "io_timeout": 0.5,
+  "channels": {
+    "ai": {
+      "1": {
+        "enabled": true,
+        "desc": "槽温探头",
+        "port": "A",
+        "slave_id": 2,
+        "register": "0x0000",
+        "function": "holding",
+        "scale": 0.1,
+        "offset": 0,
+        "unit": "℃",
+        "min": 0,
+        "max": 100
+      },
+      "2": {
+        "enabled": true,
+        "desc": "压力传感器",
+        "port": "A",
+        "slave_id": 2,
+        "register": "0x0001",
+        "function": "holding",
+        "scale": 0.01,
+        "offset": 0,
+        "unit": "MPa",
+        "min": 0,
+        "max": 10
+      }
+    },
+    "di": {
+      "1": {
+        "enabled": true,
+        "desc": "急停开关",
+        "port": "A",
+        "slave_id": 3,
+        "register": "0x0000",
+        "function": "discrete",
+        "unit": ""
+      },
+      "2": {
+        "enabled": true,
+        "desc": "水位报警",
+        "port": "A",
+        "slave_id": 3,
+        "register": "0x0001",
+        "function": "discrete",
+        "unit": ""
+      }
+    },
+    "ao": {
+      "1": {
+        "enabled": true,
+        "desc": "比例阀控制",
+        "port": "A",
+        "slave_id": 1,
+        "register": "0x0000",
+        "function": "holding",
+        "scale": 1000,
+        "offset": 0,
+        "unit": "mA",
+        "min": 4,
+        "max": 20
+      },
+      "2": {
+        "enabled": true,
+        "desc": "加热功率调节",
+        "port": "A",
+        "slave_id": 1,
+        "register": "0x0001",
+        "function": "holding",
+        "scale": 100,
+        "offset": 0,
+        "unit": "%",
+        "min": 0,
+        "max": 100
+      }
+    },
+    "do": {
+      "1": {
+        "enabled": true,
+        "desc": "加热器开关",
+        "port": "A",
+        "slave_id": 4,
+        "register": "0x0000",
+        "function": "holding",
+        "unit": ""
+      },
+      "2": {
+        "enabled": true,
+        "desc": "水泵控制",
+        "port": "A",
+        "slave_id": 4,
+        "register": "0x0001",
+        "function": "holding",
+        "unit": ""
+      },
+      "3": {
+        "enabled": true,
+        "desc": "报警指示灯",
+        "port": "A",
+        "slave_id": 4,
+        "register": "0x0002",
+        "function": "holding",
+        "unit": ""
+      }
+    }
+  },
+  "signals": {
+    "槽温": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "1"
+    },
+    "压力": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "2"
+    },
+    "急停状态": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "di",
+      "channel_id": "1"
+    },
+    "水位报警": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "di",
+      "channel_id": "2"
+    },
+    "比例阀输出": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "1"
+    },
+    "加热功率": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "2"
+    },
+    "加热器": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "do",
+      "channel_id": "1"
+    },
+    "水泵": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "do",
+      "channel_id": "2"
+    },
+    "报警灯": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "do",
+      "channel_id": "3"
+    },
+    "电解电源设定": {
+      "direction": "output",
+      "source": "electrolyzer"
+    }
+  },
+  "calculations": {
+    "temp_compensation": {
+      "name": "温度补偿",
+      "enabled": true,
+      "formula": "槽温 * 1.1 + 2.5",
+      "inputs": {
+        "槽温": {
+          "signal": "槽温",
+          "default": 20
+        }
+      },
+      "output_signal": "补偿温度",
+      "output_scale": 1,
+      "output_offset": 0,
+      "output_min": 0,
+      "output_max": 150,
+      "output_unit": "℃",
+      "description": "温度传感器补偿计算"
+    },
+    "pressure_to_bar": {
+      "name": "压力转bar",
+      "enabled": true,
+      "formula": "压力 * 10",
+      "inputs": {
+        "压力": {
+          "signal": "压力",
+          "default": 1
+        }
+      },
+      "output_signal": "压力_bar",
+      "output_unit": "bar",
+      "output_min": 0,
+      "output_max": 100,
+      "description": "MPa转bar单位转换"
+    },
+    "user_to_mA": {
+      "name": "用户输入转4-20mA",
+      "enabled": true,
+      "formula": "user_input",
+      "inputs": {
+        "user_input": {
+          "signal": "用户设定值",
+          "default": 12
+        }
+      },
+      "output_signal": "mA输出",
+      "output_unit": "mA",
+      "output_min": 4,
+      "output_max": 20,
+      "description": "用户输入值转换为4-20mA信号"
+    }
+  },
+  "electrolyzer": {
+    "enabled": true,
+    "port": "B",
+    "slave_id": 1,
+    "setpoint_register": "0x0000",
+    "scale": 1,
+    "unit": "A",
+    "min": 0,
+    "max": 100
+  },
+  "logic": [
+    {
+      "id": "rule1",
+      "name": "超温停加热",
+      "level": "safety",
+      "enabled": true,
+      "when": {
+        "signal": "槽温",
+        "op": ">",
+        "value": 60
+      },
+      "actions": [
+        {
+          "signal": "加热器",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "rule2",
+      "name": "低压开水泵",
+      "level": "normal",
+      "enabled": true,
+      "when": {
+        "signal": "压力",
+        "op": "<",
+        "value": 0.5
+      },
+      "actions": [
+        {
+          "signal": "水泵",
+          "value": true
+        }
+      ]
+    }
+  ],
+  "safety": {
+    "stale_timeout_s": 3,
+    "on_input_fault": [
+      {
+        "signal": "加热器",
+        "value": false
+      },
+      {
+        "signal": "水泵",
+        "value": true
+      }
+    ]
+  },
+  "pid": {
+    "kp": 1.0,
+    "ki": 0.1,
+    "kd": 0.05,
+    "setpoint": 25.0,
+    "output_min": 0,
+    "output_max": 10,
+    "feedback_ai": "1",
+    "output_ao": "1"
+  }
+}

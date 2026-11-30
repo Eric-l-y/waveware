@@ -276,6 +276,8 @@
       try {
         const response = await fetch('/api/bootstrap');
         const data = await response.json();
+        
+        // 从API获取信号
         availableSignals = (data.runtime?.signals || []).map(signal => ({
           name: signal.name,
           value: signal.value,
@@ -284,9 +286,116 @@
           error: signal.error,
           ok: signal.ok
         }));
+        
+        // 如果没有信号，显示提示并允许添加示例
+        if (availableSignals.length === 0) {
+          console.log('没有可用信号，显示添加提示');
+          showAddSignalHint();
+        }
+        
         updateSignalsList();
       } catch (error) {
         console.error('加载信号失败:', error);
+        // 显示错误提示
+        showAddSignalHint(true);
+      }
+    }
+    
+    // 显示添加信号提示
+    function showAddSignalHint(isError = false) {
+      const signalsList = document.getElementById('signalsList');
+      if (!signalsList) return;
+      
+      const hintHtml = `
+        <div style="padding: 16px; text-align: center;">
+          <h3>没有可用信号</h3>
+          <p>${isError ? '无法连接到API或加载信号失败。' : '当前配置中没有定义任何信号。'}</p>
+          <p>需要先配置通道和信号才能使用自定义界面：</p>
+          <ol style="text-align: left; max-width: 400px; margin: 0 auto;">
+            <li>访问 <a href="/" target="_blank">主配置界面</a></li>
+            <li>在AI/DI/AO/DO页添加通道</li>
+            <li>在信号页绑定信号名</li>
+            <li>刷新本页面</li>
+          </ol>
+          <div style="margin-top: 20px;">
+            <button onclick="addExampleSignals()" style="padding: 8px 16px; background: #2563eb; color: white; border: none; border-radius: 4px; cursor: pointer;">
+              添加示例信号（测试用）
+            </button>
+          </div>
+        </div>
+      `;
+      
+      const container = document.getElementById('signalsGrid');
+      if (container) {
+        container.innerHTML = hintHtml;
+      }
+    }
+    
+    // 添加示例信号（用于测试）
+    async function addExampleSignals() {
+      try {
+        // 示例信号配置
+        const exampleSignals = [
+          {
+            name: '温度',
+            source: 'channel',
+            channel_type: 'ai',
+            channel_id: '1',
+            direction: 'input'
+          },
+          {
+            name: '压力',
+            source: 'channel',
+            channel_type: 'ai',
+            channel_id: '2',
+            direction: 'input'
+          },
+          {
+            name: '电源设定',
+            source: 'electrolyzer',
+            direction: 'output'
+          },
+          {
+            name: '加热器',
+            source: 'channel',
+            channel_type: 'do',
+            channel_id: '1',
+            direction: 'output'
+          }
+        ];
+        
+        let addedCount = 0;
+        
+        // 逐个添加信号
+        for (const signal of exampleSignals) {
+          try {
+            const response = await fetch('/api/signals', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(signal)
+            });
+            
+            const result = await response.json();
+            if (result.ok) {
+              addedCount++;
+              console.log(`添加信号成功: ${signal.name}`);
+            }
+          } catch (err) {
+            console.error(`添加信号 ${signal.name} 失败:`, err);
+          }
+        }
+        
+        if (addedCount > 0) {
+          alert(`成功添加 ${addedCount} 个示例信号。请刷新页面查看。`);
+          // 重新加载信号
+          await loadSignals();
+        } else {
+          alert('添加示例信号失败，请检查API服务是否正常。');
+        }
+        
+      } catch (error) {
+        console.error('添加示例信号出错:', error);
+        alert('添加示例信号时出错: ' + error.message);
       }
     }
     
@@ -455,14 +564,25 @@
               </div>
               <div class="config-row">
                 <label>信号:</label>
-                <select onchange="updateBlock('${block.id}', 'signalName', this.value)">
+                <select onchange="updateBlock('${block.id}', 'signalName', this.value)" 
+                        style="${availableSignals.filter(s => s.direction === block.direction).length === 0 ? 'border-color: #f59e0b;' : ''}">
                   <option value="">-- 选择信号 --</option>
-                  ${availableSignals.filter(s => s.direction === block.direction).map(s => `
-                    <option value="${s.name}" ${s.name === block.signalName ? 'selected' : ''}>
-                      ${s.name} (${s.direction === 'input' ? '输入' : '输出'})
-                    </option>
-                  `).join('')}
+                  ${availableSignals.filter(s => s.direction === block.direction).length > 0 ? 
+                    availableSignals.filter(s => s.direction === block.direction).map(s => `
+                      <option value="${s.name}" ${s.name === block.signalName ? 'selected' : ''}>
+                        ${s.name} (${s.direction === 'input' ? '输入' : '输出'})
+                      </option>
+                    `).join('') : 
+                    `<option value="" disabled selected style="color: #f59e0b;">
+                       ${block.direction === 'input' ? '无可用输入信号' : '无可用输出信号'}
+                     </option>`
+                  }
                 </select>
+                ${availableSignals.filter(s => s.direction === block.direction).length === 0 ? `
+                  <div style="font-size: 11px; color: #f59e0b; margin-top: 4px;">
+                    <a href="/" target="_blank" style="color: #2563eb;">点击前往主界面配置信号</a>
+                  </div>
+                ` : ''}
               </div>
               <div class="config-row">
                 <label>类型:</label>
