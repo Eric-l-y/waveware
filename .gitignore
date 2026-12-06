@@ -7,3 +7,4 @@ wavewareenv/
 .env
 .DS_Store
 *.log
+graphic_layout.json

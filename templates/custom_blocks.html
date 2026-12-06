@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>自定义单元块界面</title>
+  <title>自定义界面</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -39,8 +39,9 @@
       color: #fff;
       border-color: #2563eb;
     }
-    .mode-control button.edit-mode.active { background: #7c3aed; }
-    .mode-control button.monitor-mode.active { background: #059669; }
+    .mode-control button.edit-mode.active { background: #7c3aed; border-color: #7c3aed; }
+    .mode-control button.monitor-mode.active { background: #059669; border-color: #059669; }
+    .mode-control button.blocks-mode.active { background: #2563eb; border-color: #2563eb; }
     .hint {
       background: #fef3c7;
       border: 1px solid #f59e0b;
@@ -237,20 +238,61 @@
 </head>
 <body>
   <header>
-    <h1>自定义单元块界面</h1>
-    <p>编辑模式下可配置单元块，监控模式下只能操作允许输入的单元</p>
+    <h1>自定义界面</h1>
+    <p>编辑模式排版画面，监控模式查看实时数值。单元块模式保留原来的卡片布局。</p>
   </header>
   <main>
     <div class="mode-control">
       <button class="edit-mode active" onclick="switchMode('edit')">编辑模式</button>
       <button class="monitor-mode" onclick="switchMode('monitor')">监控模式</button>
+      <button class="blocks-mode" onclick="switchMode('blocks')">单元块</button>
     </div>
     
     <div class="hint" id="modeHint">
-      编辑模式：可以添加、删除和配置单元块。每个单元块可以绑定到一个信号，显示实时值。输入型单元可以写入值到设备。
+      编辑模式：拖放组件，自定义图形布局。画出方框、文字、数值框，可调节大小，设置动态效果。
     </div>
     
-    <div class="blocks-container" id="blocksContainer"></div>
+    <div class="blocks-container" id="blocksContainer" style="display: none;"></div>
+    
+    <!-- 图形编辑画布 -->
+    <div id="graphicCanvas" style="margin-top: 20px;">
+      <div style="background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px;">
+        <div style="display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;">
+          <button id="graphicSelect" onclick="setGraphicTool('select')" style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 4px; background: #2563eb; color: white;">↖️ 选择</button>
+          <button id="graphicRectangle" class="graphic-edit-only" onclick="setGraphicTool('rectangle')" style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff;">⬜ 方框</button>
+          <button id="graphicText" class="graphic-edit-only" onclick="setGraphicTool('text')" style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff;">📝 文字</button>
+          <button id="graphicValueBox" class="graphic-edit-only" onclick="setGraphicTool('valueBox')" style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff;">🔢 数值框</button>
+          <button class="graphic-edit-only" onclick="clearGraphicCanvas()" style="padding: 8px 12px; border: 1px solid #dc2626; border-radius: 4px; background: #fff; color: #dc2626;">🗑️ 清空</button>
+          <div style="display: flex; gap: 8px; align-items: center; margin-left: auto; flex-wrap: wrap;">
+            <span style="font-size: 13px; color: #6b7280;">动态效果:</span>
+            <select id="effectType" class="graphic-edit-only" style="padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 4px;" onchange="updateSelectedEffect()">
+              <option value="none">无效果</option>
+              <option value="blink">数值闪烁</option>
+              <option value="bgBlink">背景闪烁</option>
+              <option value="colorChange">颜色变化</option>
+            </select>
+            <span style="font-size: 13px; color: #6b7280;">历史:</span>
+            <select id="graphicHistory" style="padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 4px; max-width: 240px;">
+              <option value="">还没有历史版本</option>
+            </select>
+            <button type="button" onclick="restoreGraphicHistory()" style="padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff;">恢复</button>
+            <span id="graphicSaveStatus" style="font-size: 12px; color: #6b7280;"></span>
+          </div>
+        </div>
+        
+        <div style="position: relative;">
+          <canvas id="canvas" width="1000" height="600" style="border: 1px solid #d1d5db; background: #f9fafb; width: 100%; max-width: 1000px;"></canvas>
+          <div id="graphicHint" style="position: absolute; top: 10px; left: 10px; background: rgba(255,255,255,0.9); padding: 8px 12px; border-radius: 4px; font-size: 13px; color: #6b7280;">
+            点击画布添加组件 | 拖动调整位置
+          </div>
+        </div>
+        
+        <div id="graphicProperties" style="margin-top: 20px; padding: 16px; background: #f9fafb; border-radius: 6px; display: none;">
+          <h4 style="margin: 0 0 12px;">属性设置</h4>
+          <div id="graphicPropertyForm"></div>
+        </div>
+      </div>
+    </div>
     
     <div class="signals-list" id="signalsList" style="display: none;">
       <h3>可用信号</h3>
@@ -264,11 +306,18 @@
     let availableSignals = [];
     let intervalId = null;
     
+    let graphicAnimTimer = null;
+    let graphicBound = false;
+    let graphicSaveTimer = null;
+    let graphicLayoutReady = false;
+    
     // 初始化数据
     async function init() {
       await loadSignals();
       loadBlocks();
+      await fetchGraphicLayout();
       startPolling();
+      switchMode('edit');
     }
     
     // 加载可用信号
@@ -472,26 +521,49 @@
     function switchMode(mode) {
       currentMode = mode;
       
-      // 更新按钮状态
       document.querySelector('.edit-mode').classList.toggle('active', mode === 'edit');
       document.querySelector('.monitor-mode').classList.toggle('active', mode === 'monitor');
+      document.querySelector('.blocks-mode').classList.toggle('active', mode === 'blocks');
       
-      // 更新提示
       const hint = document.getElementById('modeHint');
-      if (mode === 'edit') {
-        hint.textContent = '编辑模式：可以添加、删除和配置单元块。每个单元块可以绑定到一个信号，显示实时值。输入型单元可以写入值到设备。';
+      const blocksContainer = document.getElementById('blocksContainer');
+      const signalsList = document.getElementById('signalsList');
+      const graphicPanel = document.getElementById('graphicCanvas');
+      
+      if (mode === 'blocks') {
+        hint.textContent = '单元块模式：添加、删除和配置卡片。每张卡片绑定一个信号。监控里只有允许输入的卡片可以写值。';
         hint.className = 'hint';
-        document.getElementById('signalsList').style.display = 'block';
-      } else {
-        hint.textContent = '监控模式：只能操作允许输入的单元块（绿色边框）。其他单元块仅用于显示实时值。';
-        hint.className = 'hint monitor';
-        document.getElementById('signalsList').style.display = 'none';
-        
-        // 退出所有编辑状态
-        blocks.forEach(block => block.editing = false);
+        signalsList.style.display = 'block';
+        blocksContainer.style.display = 'grid';
+        graphicPanel.style.display = 'none';
+        renderBlocks();
+        syncGraphicAnim();
+        return;
       }
       
-      renderBlocks();
+      graphicPanel.style.display = 'block';
+      blocksContainer.style.display = 'none';
+      setGraphicEditing(mode === 'edit');
+      
+      if (mode === 'edit') {
+        hint.textContent = '编辑模式：拖放组件，自定义图形布局。画出方框、文字、数值框，可调节大小，设置动态效果。每次改动会记入服务器上的历史版本。';
+        hint.className = 'hint';
+        signalsList.style.display = 'block';
+      } else {
+        hint.textContent = '监控模式：查看图形界面。数值超过阈值时按设定闪烁或变色，这里不能改布局。';
+        hint.className = 'hint monitor';
+        signalsList.style.display = 'none';
+        setGraphicTool('select');
+      }
+      initGraphicCanvas();
+      syncEffectToolbar();
+    }
+    
+    function setGraphicEditing(enabled) {
+      document.querySelectorAll('.graphic-edit-only').forEach(el => {
+        el.disabled = !enabled;
+        el.style.opacity = enabled ? '1' : '0.5';
+      });
     }
     
     // 渲染所有块
@@ -500,7 +572,7 @@
       if (!container) return;
       
       const blocksHtml = blocks.map(block => renderBlock(block)).join('');
-      const addButton = currentMode === 'edit' ? `
+      const addButton = currentMode === 'blocks' ? `
         <div class="block add-block" onclick="addBlock()">
           <div class="plus">+</div>
           <div class="text">添加单元块</div>
@@ -519,7 +591,7 @@
       
       const isInputBlock = block.type === 'input' || block.type === 'both';
       const canEditInMonitor = block.editableInMonitor && block.direction === 'output';
-      const showInputControl = (currentMode === 'edit' && isInputBlock) || 
+      const showInputControl = (currentMode === 'blocks' && isInputBlock) || 
                               (currentMode === 'monitor' && canEditInMonitor);
       
       let borderStyle = '';
@@ -530,7 +602,7 @@
       return `
         <div class="block ${block.editing ? 'editing' : ''}" id="block-${block.id}" style="${borderStyle}">
           <div class="block-actions">
-            ${currentMode === 'edit' ? `
+            ${currentMode === 'blocks' ? `
               <button onclick="editBlock('${block.id}')" title="编辑">✏️</button>
               <button onclick="deleteBlock('${block.id}')" title="删除">🗑️</button>
             ` : ''}
@@ -547,7 +619,7 @@
           
           ${hasError ? `<div class="block-error">${errorText}</div>` : ''}
           
-          ${signalName ? `<div style="font-size: 12px; color: #6b7280;">信号: ${block.signalName}</div>` : ''}
+          ${block.signalName ? `<div style="font-size: 12px; color: #6b7280;">信号: ${block.signalName}</div>` : ''}
           
           ${showInputControl ? `
             <div class="input-control">
@@ -706,8 +778,811 @@
       if (intervalId) clearInterval(intervalId);
       intervalId = setInterval(async () => {
         await loadSignals();
-        renderBlocks();
+        if (currentMode === 'blocks') {
+          renderBlocks();
+        } else if (graphicCtx) {
+          drawGraphicCanvas();
+        }
       }, 2000); // 每2秒更新一次
+    }
+    
+    // ==================== 图形编辑功能 ====================
+    
+    let graphicElements = [];
+    let graphicSelectedElement = null;
+    let graphicCurrentTool = 'select';
+    let graphicCanvas, graphicCtx;
+    let graphicIsDragging = false;
+    let graphicIsResizing = false;
+    let graphicDragStart = { x: 0, y: 0 };
+    let graphicResizeStart = { x: 0, y: 0, elementX: 0, elementY: 0, elementWidth: 0, elementHeight: 0, type: '' };
+    
+    // 初始化图形画布
+    function initGraphicCanvas() {
+      graphicCanvas = document.getElementById('canvas');
+      graphicCtx = graphicCanvas.getContext('2d');
+      
+      if (!graphicBound) {
+        graphicCanvas.addEventListener('mousedown', handleGraphicMouseDown);
+        graphicCanvas.addEventListener('mousemove', handleGraphicMouseMove);
+        graphicCanvas.addEventListener('mouseup', handleGraphicMouseUp);
+        graphicCanvas.addEventListener('click', handleGraphicClick);
+        graphicBound = true;
+      }
+      
+      drawGraphicCanvas();
+      syncGraphicAnim();
+    }
+    
+    function canvasPoint(e) {
+      const rect = graphicCanvas.getBoundingClientRect();
+      const scaleX = rect.width ? graphicCanvas.width / rect.width : 1;
+      const scaleY = rect.height ? graphicCanvas.height / rect.height : 1;
+      return {
+        x: (e.clientX - rect.left) * scaleX,
+        y: (e.clientY - rect.top) * scaleY,
+      };
+    }
+    
+    function syncGraphicAnim() {
+      const blinking = currentMode !== 'blocks' && graphicElements.some(el =>
+        el.type === 'valueBox' && el.effect && (el.effect.type === 'blink' || el.effect.type === 'bgBlink')
+      );
+      if (blinking && !graphicAnimTimer) {
+        graphicAnimTimer = setInterval(() => {
+          if (currentMode !== 'blocks' && graphicCtx) drawGraphicCanvas();
+        }, 250);
+      } else if (!blinking && graphicAnimTimer) {
+        clearInterval(graphicAnimTimer);
+        graphicAnimTimer = null;
+      }
+    }
+    
+    function escapeHtml(text) {
+      return String(text ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+    
+    // 设置图形工具
+    function setGraphicTool(tool) {
+      graphicCurrentTool = tool;
+      
+      // 更新按钮状态
+      ['graphicSelect', 'graphicRectangle', 'graphicText', 'graphicValueBox'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.style.background = '#fff';
+        btn.style.color = '#1f2937';
+      });
+      
+      const toolBtn = document.getElementById('graphic' + tool.charAt(0).toUpperCase() + tool.slice(1));
+      if (toolBtn) toolBtn.style.background = '#2563eb';
+      if (toolBtn) toolBtn.style.color = 'white';
+    }
+    
+    // 鼠标事件处理
+    function handleGraphicMouseDown(e) {
+      if (currentMode !== 'edit' && currentMode !== 'monitor') return;
+      const point = canvasPoint(e);
+      const x = point.x;
+      const y = point.y;
+      
+      // 检查是否点击了元素
+      const clickedElement = getGraphicElementAt(x, y);
+      
+      if (clickedElement) {
+        graphicSelectedElement = clickedElement;
+        updateGraphicProperties();
+        
+        if (graphicCurrentTool === 'select' && currentMode === 'edit') {
+          // 检查是否点击了调节手柄
+          const handleType = isOnResizeHandle(clickedElement, x, y);
+          if (handleType) {
+            graphicIsResizing = true;
+            graphicResizeStart = { 
+              x, y, 
+              elementX: clickedElement.x, 
+              elementY: clickedElement.y,
+              elementWidth: clickedElement.width,
+              elementHeight: clickedElement.height,
+              type: handleType
+            };
+          } else {
+            graphicIsDragging = true;
+            graphicDragStart = { x, y, elementX: clickedElement.x, elementY: clickedElement.y };
+          }
+        }
+      } else {
+        graphicSelectedElement = null;
+        document.getElementById('graphicProperties').style.display = 'none';
+        syncEffectToolbar();
+      }
+      
+      drawGraphicCanvas();
+    }
+    
+    function handleGraphicMouseMove(e) {
+      const point = canvasPoint(e);
+      const x = point.x;
+      const y = point.y;
+      
+      // 设置鼠标光标
+      if (graphicSelectedElement && currentMode === 'edit') {
+        const handleType = isOnResizeHandle(graphicSelectedElement, x, y);
+        if (handleType) {
+          const cursorMap = {
+            'top-left': 'nwse-resize',
+            'top-right': 'nesw-resize', 
+            'bottom-left': 'nesw-resize',
+            'bottom-right': 'nwse-resize'
+          };
+          graphicCanvas.style.cursor = cursorMap[handleType] || 'default';
+        } else if (getGraphicElementAt(x, y)) {
+          graphicCanvas.style.cursor = 'move';
+        } else {
+          graphicCanvas.style.cursor = 'default';
+        }
+      }
+      
+      // 处理拖拽
+      if (graphicIsDragging && graphicSelectedElement) {
+        const dx = x - graphicDragStart.x;
+        const dy = y - graphicDragStart.y;
+        
+        graphicSelectedElement.x = graphicDragStart.elementX + dx;
+        graphicSelectedElement.y = graphicDragStart.elementY + dy;
+        
+        drawGraphicCanvas();
+      }
+      
+      // 处理大小调节
+      if (graphicIsResizing && graphicSelectedElement) {
+        const dx = x - graphicResizeStart.x;
+        const dy = y - graphicResizeStart.y;
+        
+        switch (graphicResizeStart.type) {
+          case 'top-left':
+            graphicSelectedElement.x = graphicResizeStart.elementX + dx;
+            graphicSelectedElement.y = graphicResizeStart.elementY + dy;
+            graphicSelectedElement.width = graphicResizeStart.elementWidth - dx;
+            graphicSelectedElement.height = graphicResizeStart.elementHeight - dy;
+            break;
+          case 'top-right':
+            graphicSelectedElement.y = graphicResizeStart.elementY + dy;
+            graphicSelectedElement.width = graphicResizeStart.elementWidth + dx;
+            graphicSelectedElement.height = graphicResizeStart.elementHeight - dy;
+            break;
+          case 'bottom-left':
+            graphicSelectedElement.x = graphicResizeStart.elementX + dx;
+            graphicSelectedElement.width = graphicResizeStart.elementWidth - dx;
+            graphicSelectedElement.height = graphicResizeStart.elementHeight + dy;
+            break;
+          case 'bottom-right':
+            graphicSelectedElement.width = graphicResizeStart.elementWidth + dx;
+            graphicSelectedElement.height = graphicResizeStart.elementHeight + dy;
+            break;
+        }
+        
+        // 限制最小尺寸
+        graphicSelectedElement.width = Math.max(50, graphicSelectedElement.width);
+        graphicSelectedElement.height = Math.max(30, graphicSelectedElement.height);
+        
+        drawGraphicCanvas();
+      }
+    }
+    
+    function handleGraphicMouseUp() {
+      if (graphicIsDragging || graphicIsResizing) {
+        graphicIsDragging = false;
+        graphicIsResizing = false;
+        saveGraphicLayout();
+      }
+    }
+    
+    function handleGraphicClick(e) {
+      if (currentMode !== 'edit' || graphicCurrentTool === 'select') return;
+      
+      const point = canvasPoint(e);
+      const x = point.x;
+      const y = point.y;
+      
+      // 根据工具添加元素
+      let newElement;
+      switch (graphicCurrentTool) {
+        case 'rectangle':
+          newElement = {
+            type: 'rectangle',
+            x: x - 100,
+            y: y - 75,
+            width: 200,
+            height: 150,
+            label: '方框',
+            backgroundColor: '#ffffff',
+            borderColor: '#d1d5db',
+            borderWidth: 2,
+            text: '容器'
+          };
+          break;
+        case 'text':
+          newElement = {
+            type: 'text',
+            x: x - 60,
+            y: y - 20,
+            width: 120,
+            height: 40,
+            label: '文字',
+            text: '标签文字',
+            color: '#374151',
+            fontSize: 16
+          };
+          break;
+        case 'valueBox':
+          newElement = {
+            type: 'valueBox',
+            x: x - 75,
+            y: y - 30,
+            width: 150,
+            height: 60,
+            label: '数值框',
+            signalName: '',
+            unit: '',
+            format: '{value} {unit}',
+            color: '#1f2937',
+            fontSize: 24,
+            backgroundColor: '#f9fafb',
+            borderColor: '#d1d5db'
+          };
+          break;
+      }
+      
+      if (newElement) {
+        newElement.id = 'graphic_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+        graphicElements.push(newElement);
+        graphicSelectedElement = newElement;
+        updateGraphicProperties();
+        drawGraphicCanvas();
+        saveGraphicLayout();
+      }
+    }
+    
+    // 获取点击位置的元素
+    function getGraphicElementAt(x, y) {
+      for (let i = graphicElements.length - 1; i >= 0; i--) {
+        const element = graphicElements[i];
+        if (x >= element.x && x <= element.x + element.width &&
+            y >= element.y && y <= element.y + element.height) {
+          return element;
+        }
+      }
+      return null;
+    }
+    
+    // 绘制图形画布
+    function drawGraphicCanvas() {
+      // 清空画布
+      graphicCtx.clearRect(0, 0, graphicCanvas.width, graphicCanvas.height);
+      
+      // 绘制网格
+      drawGraphicGrid();
+      
+      // 绘制所有元素
+      graphicElements.forEach(element => {
+        drawGraphicElement(element);
+      });
+      
+      // 绘制选中框
+      if (graphicSelectedElement) {
+        drawGraphicSelectionBox(graphicSelectedElement);
+      }
+    }
+    
+    // 绘制网格
+    function drawGraphicGrid() {
+      const gridSize = 20;
+      graphicCtx.strokeStyle = '#e5e7eb';
+      graphicCtx.lineWidth = 0.5;
+      
+      // 垂直线
+      for (let x = 0; x <= graphicCanvas.width; x += gridSize) {
+        graphicCtx.beginPath();
+        graphicCtx.moveTo(x, 0);
+        graphicCtx.lineTo(x, graphicCanvas.height);
+        graphicCtx.stroke();
+      }
+      
+      // 水平线
+      for (let y = 0; y <= graphicCanvas.height; y += gridSize) {
+        graphicCtx.beginPath();
+        graphicCtx.moveTo(0, y);
+        graphicCtx.lineTo(graphicCanvas.width, y);
+        graphicCtx.stroke();
+      }
+    }
+    
+    // 绘制单个元素
+    function drawGraphicElement(element) {
+      const { x, y, width, height, type } = element;
+      
+      switch (type) {
+        case 'rectangle':
+          drawGraphicRectangle(element);
+          break;
+        case 'text':
+          drawGraphicText(element);
+          break;
+        case 'valueBox':
+          drawGraphicValueBox(element);
+          break;
+      }
+      
+      // 显示标签
+      graphicCtx.fillStyle = '#6b7280';
+      graphicCtx.font = '10px sans-serif';
+      graphicCtx.fillText(element.label || '元素', x, y - 5);
+    }
+    
+    // 绘制方框
+    function drawGraphicRectangle(element) {
+      const { x, y, width, height, backgroundColor = '#ffffff', borderColor = '#d1d5db', borderWidth = 2, text = '' } = element;
+      
+      graphicCtx.fillStyle = backgroundColor;
+      graphicCtx.fillRect(x, y, width, height);
+      
+      graphicCtx.strokeStyle = borderColor;
+      graphicCtx.lineWidth = borderWidth;
+      graphicCtx.strokeRect(x, y, width, height);
+      
+      if (text) {
+        graphicCtx.fillStyle = '#374151';
+        graphicCtx.font = '14px sans-serif';
+        graphicCtx.textAlign = 'center';
+        graphicCtx.textBaseline = 'middle';
+        graphicCtx.fillText(text, x + width / 2, y + height / 2);
+      }
+    }
+    
+    // 绘制文字
+    function drawGraphicText(element) {
+      const { x, y, width, height, text = '文字', color = '#374151', fontSize = 16 } = element;
+      
+      graphicCtx.fillStyle = color;
+      graphicCtx.font = `${fontSize}px sans-serif`;
+      graphicCtx.textAlign = 'center';
+      graphicCtx.textBaseline = 'middle';
+      graphicCtx.fillText(text, x + width / 2, y + height / 2);
+    }
+    
+    // 绘制数值框（带动态效果）
+    function drawGraphicValueBox(element) {
+      const { x, y, width, height, backgroundColor = '#f9fafb', borderColor = '#d1d5db', signalName, unit, format = '{value} {unit}', color = '#1f2937', fontSize = 24, effect = {} } = element;
+      
+      // 获取信号值
+      const signal = availableSignals.find(s => s.name === signalName);
+      let displayText = signalName || '未绑定';
+      let signalValue = null;
+      
+      if (signal) {
+        signalValue = typeof signal.value === 'number' ? signal.value : parseFloat(signal.value);
+        const value = formatValue(signal.value);
+        displayText = format
+          .replace('{value}', value)
+          .replace('{unit}', unit || signal.unit || '');
+      }
+      
+      // 检查是否触发效果
+      let showEffect = false;
+      if (signalValue !== null && effect.type && effect.type !== 'none' && effect.threshold) {
+        showEffect = signalValue > effect.threshold;
+      }
+      
+      // 计算闪烁效果
+      const now = Date.now();
+      const blinkInterval = 500; // 500ms闪烁
+      const shouldBlink = showEffect && (Math.floor(now / blinkInterval) % 2 === 0);
+      
+      // 根据效果类型绘制
+      let currentBgColor = backgroundColor;
+      let currentTextColor = color;
+      let currentBorderColor = borderColor;
+      
+      if (showEffect) {
+        switch (effect.type) {
+          case 'blink':
+            currentTextColor = shouldBlink ? (effect.color || '#ff0000') : color;
+            break;
+          case 'bgBlink':
+            currentBgColor = shouldBlink ? (effect.color || '#ff0000') : backgroundColor;
+            currentTextColor = shouldBlink ? '#ffffff' : color;
+            break;
+          case 'colorChange':
+            currentBgColor = effect.color || '#ff0000';
+            currentTextColor = '#ffffff';
+            break;
+        }
+      }
+      
+      // 绘制背景
+      graphicCtx.fillStyle = currentBgColor;
+      graphicCtx.fillRect(x, y, width, height);
+      
+      // 绘制边框
+      graphicCtx.strokeStyle = currentBorderColor;
+      graphicCtx.lineWidth = 1;
+      graphicCtx.strokeRect(x, y, width, height);
+      
+      // 绘制数值
+      graphicCtx.fillStyle = currentTextColor;
+      graphicCtx.font = `${fontSize}px sans-serif`;
+      graphicCtx.textAlign = 'center';
+      graphicCtx.textBaseline = 'middle';
+      graphicCtx.fillText(displayText, x + width / 2, y + height / 2);
+      
+      // 如果触发效果，绘制警报标志
+      if (showEffect) {
+        graphicCtx.fillStyle = effect.color || '#ff0000';
+        graphicCtx.beginPath();
+        graphicCtx.arc(x + width - 10, y + 10, 6, 0, Math.PI * 2);
+        graphicCtx.fill();
+      }
+    }
+    
+    // 绘制选中框（带大小调节手柄）
+    function drawGraphicSelectionBox(element) {
+      const { x, y, width, height } = element;
+      
+      // 选中框
+      graphicCtx.strokeStyle = '#2563eb';
+      graphicCtx.lineWidth = 2;
+      graphicCtx.setLineDash([5, 3]);
+      graphicCtx.strokeRect(x - 2, y - 2, width + 4, height + 4);
+      graphicCtx.setLineDash([]);
+      
+      // 大小调节手柄（只在编辑模式下显示）
+      if (currentMode === 'edit') {
+        const handles = [
+          { x: x - 6, y: y - 6, cursor: 'nwse-resize' }, // 左上
+          { x: x + width - 6, y: y - 6, cursor: 'nesw-resize' }, // 右上
+          { x: x - 6, y: y + height - 6, cursor: 'nesw-resize' }, // 左下
+          { x: x + width - 6, y: y + height - 6, cursor: 'nwse-resize' } // 右下
+        ];
+        
+        handles.forEach(handle => {
+          graphicCtx.fillStyle = '#2563eb';
+          graphicCtx.fillRect(handle.x, handle.y, 12, 12);
+          graphicCtx.strokeStyle = '#ffffff';
+          graphicCtx.lineWidth = 1;
+          graphicCtx.strokeRect(handle.x, handle.y, 12, 12);
+        });
+      }
+    }
+    
+    // 检查是否点击了调节手柄
+    function isOnResizeHandle(element, x, y) {
+      const handles = [
+        { x: element.x - 6, y: element.y - 6, type: 'top-left' },
+        { x: element.x + element.width - 6, y: element.y - 6, type: 'top-right' },
+        { x: element.x - 6, y: element.y + element.height - 6, type: 'bottom-left' },
+        { x: element.x + element.width - 6, y: element.y + element.height - 6, type: 'bottom-right' }
+      ];
+      
+      for (const handle of handles) {
+        if (x >= handle.x && x <= handle.x + 12 && y >= handle.y && y <= handle.y + 12) {
+          return handle.type;
+        }
+      }
+      return null;
+    }
+    
+    // 更新图形属性面板
+    function updateGraphicProperties() {
+      if (!graphicSelectedElement) return;
+      
+      const panel = document.getElementById('graphicProperties');
+      const form = document.getElementById('graphicPropertyForm');
+      
+      panel.style.display = 'block';
+      
+      let html = '';
+      const element = graphicSelectedElement;
+      
+      // 通用属性
+      html += `
+        <div style="display: grid; gap: 10px;">
+          <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
+            <label>标签:</label>
+            <input type="text" value="${element.label || ''}" onchange="updateGraphicProperty('label', this.value)">
+          </div>
+          <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
+            <label>位置X:</label>
+            <input type="number" value="${element.x}" onchange="updateGraphicPosition('x', this.value)" step="10">
+          </div>
+          <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
+            <label>位置Y:</label>
+            <input type="number" value="${element.y}" onchange="updateGraphicPosition('y', this.value)" step="10">
+          </div>
+          <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
+            <label>宽度:</label>
+            <input type="number" value="${element.width}" onchange="updateGraphicSize('width', this.value)" min="50" max="500" step="10">
+          </div>
+          <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
+            <label>高度:</label>
+            <input type="number" value="${element.height}" onchange="updateGraphicSize('height', this.value)" min="30" max="300" step="10">
+          </div>
+      `;
+      
+      // 类型特定属性
+      if (element.type === 'valueBox') {
+        html += `
+          <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
+            <label>信号:</label>
+            <select onchange="updateGraphicProperty('signalName', this.value)">
+              <option value="">-- 选择信号 --</option>
+              ${availableSignals.map(s => `
+                <option value="${escapeHtml(s.name)}" ${element.signalName === s.name ? 'selected' : ''}>
+                  ${escapeHtml(s.name)}（${s.direction === 'output' ? '输出' : '输入'}）
+                </option>
+              `).join('')}
+            </select>
+          </div>
+          <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
+            <label>单位:</label>
+            <input type="text" value="${element.unit || ''}" onchange="updateGraphicProperty('unit', this.value)">
+          </div>
+        `;
+      }
+      
+      if (element.type === 'text') {
+        html += `
+          <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
+            <label>文字:</label>
+            <input type="text" value="${element.text || ''}" onchange="updateGraphicProperty('text', this.value)">
+          </div>
+        `;
+      }
+      
+      if (element.type === 'rectangle') {
+        html += `
+          <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
+            <label>文字:</label>
+            <input type="text" value="${element.text || ''}" onchange="updateGraphicProperty('text', this.value)">
+          </div>
+        `;
+      }
+      
+      // 效果配置（数值框特有）
+      if (element.type === 'valueBox') {
+        const effect = element.effect || { type: 'none', threshold: 0, color: '#ff0000' };
+        html += `
+          <div style="border-top: 1px solid #e5e7eb; padding-top: 12px; margin-top: 12px;">
+            <h5 style="margin: 0 0 8px;">动态效果</h5>
+            <div style="display: grid; gap: 8px;">
+              <div style="display: grid; grid-template-columns: 100px 1fr; align-items: center;">
+                <label>效果类型:</label>
+                <select onchange="updateGraphicEffect('type', this.value)">
+                  <option value="none" ${effect.type === 'none' ? 'selected' : ''}>无效果</option>
+                  <option value="blink" ${effect.type === 'blink' ? 'selected' : ''}>数值闪烁</option>
+                  <option value="bgBlink" ${effect.type === 'bgBlink' ? 'selected' : ''}>背景闪烁</option>
+                  <option value="colorChange" ${effect.type === 'colorChange' ? 'selected' : ''}>颜色变化</option>
+                </select>
+              </div>
+              <div style="display: grid; grid-template-columns: 100px 1fr; align-items: center;">
+                <label>阈值:</label>
+                <input type="number" value="${effect.threshold || 0}" onchange="updateGraphicEffect('threshold', this.value)" step="any">
+              </div>
+              <div style="display: grid; grid-template-columns: 100px 1fr; align-items: center;">
+                <label>警报颜色:</label>
+                <input type="color" value="${effect.color || '#ff0000'}" onchange="updateGraphicEffect('color', this.value)">
+              </div>
+            </div>
+          </div>
+        `;
+      }
+      
+      // 删除按钮
+      html += `
+          <div style="margin-top: 16px;">
+            <button onclick="deleteGraphicElement()" style="padding: 8px 16px; background: #dc2626; color: white; border: none; border-radius: 4px; cursor: pointer;">
+              删除此元素
+            </button>
+          </div>
+        </div>
+      `;
+      
+      form.innerHTML = html;
+      syncEffectToolbar();
+    }
+    
+    // 更新图形属性
+    function updateGraphicProperty(key, value) {
+      if (!graphicSelectedElement) return;
+      
+      graphicSelectedElement[key] = value;
+      drawGraphicCanvas();
+      saveGraphicLayout();
+    }
+    
+    // 更新图形位置
+    function updateGraphicPosition(axis, value) {
+      if (!graphicSelectedElement) return;
+      
+      graphicSelectedElement[axis] = parseInt(value);
+      drawGraphicCanvas();
+      saveGraphicLayout();
+    }
+    
+    // 更新图形大小
+    function updateGraphicSize(dimension, value) {
+      if (!graphicSelectedElement) return;
+      
+      graphicSelectedElement[dimension] = parseInt(value);
+      drawGraphicCanvas();
+      saveGraphicLayout();
+    }
+    
+    // 更新图形效果
+    function updateGraphicEffect(key, value) {
+      if (!graphicSelectedElement) return;
+      
+      if (!graphicSelectedElement.effect) {
+        graphicSelectedElement.effect = { type: 'none', threshold: 0, color: '#ff0000' };
+      }
+      
+      if (key === 'threshold') {
+        graphicSelectedElement.effect[key] = parseFloat(value);
+      } else {
+        graphicSelectedElement.effect[key] = value;
+      }
+      
+      drawGraphicCanvas();
+      saveGraphicLayout();
+      syncEffectToolbar();
+    }
+    
+    // 更新选中元素的效果
+    function updateSelectedEffect() {
+      if (!graphicSelectedElement || graphicSelectedElement.type !== 'valueBox') return;
+      
+      const effectType = document.getElementById('effectType').value;
+      updateGraphicEffect('type', effectType);
+    }
+    
+    // 删除图形元素
+    function deleteGraphicElement() {
+      if (!graphicSelectedElement) return;
+      
+      graphicElements = graphicElements.filter(el => el.id !== graphicSelectedElement.id);
+      graphicSelectedElement = null;
+      document.getElementById('graphicProperties').style.display = 'none';
+      syncEffectToolbar();
+      drawGraphicCanvas();
+      saveGraphicLayout();
+    }
+    
+    // 清空图形画布
+    function clearGraphicCanvas() {
+      if (currentMode !== 'edit') return;
+      if (confirm('确定要清空所有图形元素吗？')) {
+        graphicElements = [];
+        graphicSelectedElement = null;
+        document.getElementById('graphicProperties').style.display = 'none';
+        syncEffectToolbar();
+        drawGraphicCanvas();
+        saveGraphicLayout();
+      }
+    }
+    
+    function loadGraphicLayout() {
+      const saved = localStorage.getItem('graphicLayout');
+      if (!saved) return false;
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          graphicElements = parsed;
+          return true;
+        }
+      } catch (error) {
+        console.error('读取本机布局失败:', error);
+      }
+      return false;
+    }
+    
+    async function fetchGraphicLayout() {
+      try {
+        const response = await fetch('/api/graphic-layout');
+        if (response.ok) {
+          const data = await response.json();
+          renderGraphicHistory(data.history || []);
+          if (Array.isArray(data.elements) && data.elements.length) {
+            graphicElements = data.elements;
+            localStorage.setItem('graphicLayout', JSON.stringify(graphicElements));
+            graphicLayoutReady = true;
+            return;
+          }
+        }
+      } catch (error) {
+        console.error('读取服务器布局失败:', error);
+      }
+      if (loadGraphicLayout()) {
+        graphicLayoutReady = true;
+        pushGraphicLayout();
+        return;
+      }
+      graphicLayoutReady = true;
+    }
+    
+    function renderGraphicHistory(history) {
+      const select = document.getElementById('graphicHistory');
+      if (!select) return;
+      const items = history || [];
+      select.innerHTML = items.length
+        ? items.map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.saved_at)}（${item.count}个）</option>`).join('')
+        : '<option value="">还没有历史版本</option>';
+    }
+    
+    function syncEffectToolbar() {
+      const select = document.getElementById('effectType');
+      if (!select) return;
+      const effect = graphicSelectedElement && graphicSelectedElement.type === 'valueBox'
+        ? (graphicSelectedElement.effect || { type: 'none' })
+        : { type: 'none' };
+      select.value = effect.type || 'none';
+      select.disabled = currentMode !== 'edit' || !graphicSelectedElement || graphicSelectedElement.type !== 'valueBox';
+      select.style.opacity = select.disabled ? '0.5' : '1';
+    }
+    
+    function saveGraphicLayout() {
+      localStorage.setItem('graphicLayout', JSON.stringify(graphicElements));
+      clearTimeout(graphicSaveTimer);
+      graphicSaveTimer = setTimeout(pushGraphicLayout, 400);
+      syncGraphicAnim();
+    }
+    
+    async function pushGraphicLayout() {
+      const status = document.getElementById('graphicSaveStatus');
+      try {
+        const response = await fetch('/api/graphic-layout', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ elements: graphicElements }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.msg || '保存失败');
+        renderGraphicHistory(data.history || []);
+        if (status) status.textContent = data.changed ? '已保存，并记入历史' : '已保存';
+      } catch (error) {
+        if (status) status.textContent = '服务器保存失败，仅留在本机浏览器';
+      }
+    }
+    
+    async function restoreGraphicHistory() {
+      if (currentMode !== 'edit') {
+        alert('请先回到编辑模式再恢复历史版本');
+        return;
+      }
+      const id = document.getElementById('graphicHistory').value;
+      if (!id) return;
+      try {
+        const response = await fetch('/api/graphic-layout/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.msg || '恢复失败');
+        graphicElements = data.elements || [];
+        graphicSelectedElement = null;
+        document.getElementById('graphicProperties').style.display = 'none';
+        localStorage.setItem('graphicLayout', JSON.stringify(graphicElements));
+        renderGraphicHistory(data.history || []);
+        syncEffectToolbar();
+        drawGraphicCanvas();
+        syncGraphicAnim();
+        const status = document.getElementById('graphicSaveStatus');
+        if (status) status.textContent = '已恢复该历史版本';
+      } catch (error) {
+        alert(error.message);
+      }
     }
     
     // 初始化
