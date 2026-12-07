@@ -6,289 +6,273 @@
   <title>自定义界面</title>
   <style>
     * { box-sizing: border-box; }
+    :root {
+      --bg: #111217;
+      --panel: #181b1f;
+      --line: #2c3235;
+      --text: #d8d9da;
+      --accent: #ff9830;
+      --gauge-low: #73bf69;
+      --gauge-mid: #fade2a;
+      --gauge-high: #f2495c;
+    }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: #f5f7fa;
-      color: #1f2937;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
     }
-    header {
-      background: #fff;
-      border-bottom: 1px solid #e5e7eb;
-      padding: 16px 22px;
-    }
-    header h1 { margin: 0; font-size: 20px; font-weight: 600; }
-    header p { margin: 6px 0 0; font-size: 13px; color: #6b7280; }
-    main { max-width: 1200px; margin: 0 auto; padding: 20px; }
-    .mode-control {
+    .app { display: flex; min-height: 100vh; }
+    .rail {
+      width: 64px;
+      flex: none;
+      background: #111217;
+      border-right: 1px solid #2c3235;
       display: flex;
-      gap: 12px;
-      margin-bottom: 20px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 0;
+      gap: 8px;
     }
-    .mode-control button {
-      padding: 10px 20px;
-      border: 1px solid #d1d5db;
-      border-radius: 6px;
-      background: #fff;
+    .logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ffb357, #e6621f);
+      box-shadow: 0 0 0 3px #2a1a10;
+      margin-bottom: 8px;
+    }
+    .rail a, .rail button {
+      width: 36px;
+      height: 36px;
+      border-radius: 4px;
+      border: 0;
+      background: transparent;
+      color: #c7d0d9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
       cursor: pointer;
-      font-size: 14px;
+      font-size: 16px;
     }
-    .mode-control button.active {
-      background: #2563eb;
-      color: #fff;
-      border-color: #2563eb;
+    .rail a:hover, .rail button:hover { background: #22252b; }
+    .rail button.active { background: #22252b; box-shadow: inset 3px 0 0 var(--accent); color: #fff; }
+    .workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .topbar {
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 16px;
+      border-bottom: 1px solid #2c3235;
+      background: #111217;
     }
-    .mode-control button.edit-mode.active { background: #7c3aed; border-color: #7c3aed; }
-    .mode-control button.monitor-mode.active { background: #059669; border-color: #059669; }
-    .mode-control button.blocks-mode.active { background: #2563eb; border-color: #2563eb; }
+    .crumb { font-size: 16px; font-weight: 500; }
+    .crumb em { display: block; font-style: normal; color: #8e8e8e; font-weight: 400; margin: 2px 0 0; font-size: 12px; }
+    .theme-picks { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .theme-picks label { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #8e8e8e; }
+    .theme-picks input[type="color"] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--line); background: transparent; cursor: pointer; }
+    main { padding: 12px 16px 32px; }
     .hint {
-      background: #fef3c7;
-      border: 1px solid #f59e0b;
-      border-radius: 6px;
-      padding: 12px;
-      margin: 0 0 20px;
-      font-size: 14px;
-      color: #92400e;
+      background: transparent;
+      border: 0;
+      border-radius: 0;
+      padding: 0 0 10px;
+      margin: 0;
+      font-size: 12px;
+      color: #8e8e8e;
     }
-    .hint.monitor {
-      background: #d1fae5;
-      border-color: #10b981;
-      color: #065f46;
-    }
+    .hint.monitor { color: var(--gauge-low); }
     .blocks-container {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: 16px;
-      margin-top: 20px;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 8px;
     }
     .block {
-      background: #fff;
-      border: 2px solid #e5e7eb;
-      border-radius: 10px;
-      padding: 16px;
+      background: #181b1f;
+      border: 1px solid #2c3235;
+      border-radius: 2px;
+      padding: 12px 14px 16px;
       position: relative;
-      min-height: 160px;
+      min-height: 180px;
+      text-align: center;
     }
-    .block.editing {
-      border-color: #7c3aed;
-      border-style: dashed;
-    }
-    .block-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-    }
-    .block-title {
-      font-size: 16px;
-      font-weight: 600;
-      color: #374151;
-    }
-    .block-id {
-      font-size: 12px;
-      color: #6b7280;
-      background: #f3f4f6;
-      padding: 2px 8px;
-      border-radius: 12px;
-    }
+    .block.editing { border-color: var(--accent); }
+    .block-header { margin-bottom: 4px; }
+    .block-title { font-size: 14px; font-weight: 500; color: #d8d9da; }
+    .block-id { display: none; }
+    .gauge { width: 168px; height: 96px; margin: 0 auto; display: block; }
     .block-value {
-      font-size: 32px;
-      font-weight: 700;
-      color: #1f2937;
-      margin: 10px 0;
-      min-height: 40px;
+      font-size: 28px;
+      font-weight: 500;
+      color: #fff;
+      margin: -16px 0 0;
+      min-height: 36px;
     }
-    .block-unit {
-      font-size: 14px;
-      color: #6b7280;
-      margin-left: 4px;
-    }
-    .block-error {
-      font-size: 12px;
-      color: #dc2626;
-      margin-top: 4px;
-    }
+    .block-unit { font-size: 14px; color: #8e8e8e; margin-left: 4px; }
+    .block-error { font-size: 12px; color: var(--gauge-high); margin-top: 4px; }
     .block-config {
-      background: #f9fafb;
-      border-radius: 6px;
+      background: #111217;
+      border: 1px solid #2c3235;
+      border-radius: 2px;
       padding: 12px;
       margin-top: 12px;
       display: none;
+      text-align: left;
     }
-    .block.editing .block-config {
-      display: block;
-    }
-    .config-form {
-      display: grid;
-      gap: 10px;
-    }
+    .block.editing .block-config { display: block; }
+    .config-form { display: grid; gap: 10px; }
     .config-row {
       display: grid;
       grid-template-columns: 80px 1fr;
       align-items: center;
       gap: 8px;
     }
-    label {
-      font-size: 13px;
-      color: #4b5563;
-    }
+    label { font-size: 13px; color: #c7d0d9; }
     input, select {
       padding: 6px 8px;
-      border: 1px solid #d1d5db;
-      border-radius: 4px;
+      border: 1px solid #2c3235;
+      border-radius: 2px;
       font-size: 14px;
+      background: #111217;
+      color: #d8d9da;
     }
-    .input-control {
-      display: flex;
-      gap: 8px;
-      margin-top: 12px;
-    }
-    .input-control input {
-      flex: 1;
-    }
+    .input-control { display: flex; gap: 8px; margin-top: 12px; }
+    .input-control input { flex: 1; }
     .input-control button {
       padding: 6px 12px;
-      background: #2563eb;
+      background: #3274d9;
       color: #fff;
       border: none;
-      border-radius: 4px;
+      border-radius: 2px;
       cursor: pointer;
     }
-    .input-control button:disabled {
-      background: #9ca3af;
-      cursor: not-allowed;
-    }
-    .block-actions {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      display: flex;
-      gap: 4px;
-    }
+    .input-control button:disabled { background: #3d4248; color: #8e8e8e; cursor: not-allowed; }
+    .block-actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
     .block-actions button {
       width: 28px;
       height: 28px;
-      border-radius: 50%;
-      border: none;
-      background: #f3f4f6;
-      color: #6b7280;
+      border-radius: 2px;
+      border: 1px solid #2c3235;
+      background: #111217;
+      color: #c7d0d9;
       cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 12px;
-    }
-    .block-actions button:hover {
-      background: #e5e7eb;
     }
     .add-block {
-      border: 2px dashed #d1d5db;
+      border: 1px dashed #2c3235;
       background: transparent;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: border-color 0.2s;
+      min-height: 180px;
     }
-    .add-block:hover {
-      border-color: #2563eb;
-    }
-    .add-block .plus {
-      font-size: 24px;
-      color: #9ca3af;
-      margin-bottom: 8px;
-    }
-    .add-block .text {
-      font-size: 14px;
-      color: #6b7280;
-    }
+    .add-block:hover { border-color: var(--accent); }
+    .add-block .plus { font-size: 24px; color: #8e8e8e; margin-bottom: 8px; }
+    .add-block .text { font-size: 14px; color: #8e8e8e; }
     .signals-list {
-      background: #fff;
-      border: 1px solid #e5e7eb;
-      border-radius: 8px;
-      padding: 16px;
-      margin-top: 20px;
+      background: #181b1f;
+      border: 1px solid #2c3235;
+      border-radius: 2px;
+      padding: 12px;
+      margin-top: 12px;
     }
-    .signals-list h3 {
-      margin: 0 0 12px;
-      font-size: 16px;
-    }
-    .signals-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-      gap: 12px;
-    }
+    .signals-list h3 { margin: 0 0 12px; font-size: 14px; font-weight: 500; text-align: center; }
+    .signals-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
     .signal-item {
       display: flex;
       justify-content: space-between;
       align-items: center;
       padding: 8px 12px;
-      background: #f9fafb;
-      border-radius: 6px;
+      background: #111217;
+      border: 1px solid #2c3235;
+      border-radius: 2px;
     }
-    .signal-name {
-      font-weight: 500;
+    .panel-frame {
+      background: #181b1f;
+      border: 1px solid #2c3235;
+      border-radius: 2px;
+      padding: 12px;
     }
-    .signal-value {
-      font-weight: 600;
+    .toolbar-row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+    .toolbar-row button, .toolbar-row select {
+      padding: 6px 10px;
+      border: 1px solid #2c3235;
+      border-radius: 2px;
+      background: #111217;
+      color: #d8d9da;
+      cursor: pointer;
     }
+    .toolbar-row button.on { background: #3274d9; color: #fff; border-color: #3274d9; }
+    .toolbar-row .danger { color: #f2495c; }
+    .toolbar-row .spacer { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .muted { font-size: 12px; color: #8e8e8e; }
+    #canvas { border: 1px solid #2c3235; background: #111217; width: 100%; max-width: 1000px; }
+    #graphicProperties {
+      margin-top: 12px;
+      padding: 12px;
+      background: #111217;
+      border: 1px solid #2c3235;
+      border-radius: 2px;
+    }
+    #graphicProperties h4, #graphicProperties h5 { margin: 0 0 12px; font-weight: 500; }
   </style>
 </head>
 <body>
-  <header>
-    <h1>自定义界面</h1>
-    <p>编辑模式排版画面，监控模式查看实时数值。单元块模式保留原来的卡片布局。</p>
-  </header>
-  <main>
-    <div class="mode-control">
-      <button class="edit-mode active" onclick="switchMode('edit')">编辑模式</button>
-      <button class="monitor-mode" onclick="switchMode('monitor')">监控模式</button>
-      <button class="blocks-mode" onclick="switchMode('blocks')">单元块</button>
-    </div>
-    
-    <div class="hint" id="modeHint">
-      编辑模式：拖放组件，自定义图形布局。画出方框、文字、数值框，可调节大小，设置动态效果。
-    </div>
-    
+  <div class="app">
+    <aside class="rail">
+      <a class="logo" href="/" title="控制面板"></a>
+      <button class="edit-mode active" onclick="switchMode('edit')" title="编辑">✎</button>
+      <button class="monitor-mode" onclick="switchMode('monitor')" title="监控">◉</button>
+      <button class="blocks-mode" onclick="switchMode('blocks')" title="单元块">▦</button>
+      <a href="/" title="控制面板" style="margin-top: auto;">⌂</a>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div class="crumb">自定义界面 <em id="modeHint">编辑模式：拖放组件，自定义图形布局。画出方框、文字、数值框，可调节大小，设置动态效果。</em></div>
+        <div class="theme-picks" id="themePicks">
+          <label>强调<input type="color" data-theme="accent" value="#ff9830"></label>
+          <label>低<input type="color" data-theme="gaugeLow" value="#73bf69"></label>
+          <label>中<input type="color" data-theme="gaugeMid" value="#fade2a"></label>
+          <label>高<input type="color" data-theme="gaugeHigh" value="#f2495c"></label>
+        </div>
+      </header>
+      <main>
     <div class="blocks-container" id="blocksContainer" style="display: none;"></div>
     
-    <!-- 图形编辑画布 -->
-    <div id="graphicCanvas" style="margin-top: 20px;">
-      <div style="background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px;">
-        <div style="display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;">
-          <button id="graphicSelect" onclick="setGraphicTool('select')" style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 4px; background: #2563eb; color: white;">↖️ 选择</button>
-          <button id="graphicRectangle" class="graphic-edit-only" onclick="setGraphicTool('rectangle')" style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff;">⬜ 方框</button>
-          <button id="graphicText" class="graphic-edit-only" onclick="setGraphicTool('text')" style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff;">📝 文字</button>
-          <button id="graphicValueBox" class="graphic-edit-only" onclick="setGraphicTool('valueBox')" style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff;">🔢 数值框</button>
-          <button class="graphic-edit-only" onclick="clearGraphicCanvas()" style="padding: 8px 12px; border: 1px solid #dc2626; border-radius: 4px; background: #fff; color: #dc2626;">🗑️ 清空</button>
-          <div style="display: flex; gap: 8px; align-items: center; margin-left: auto; flex-wrap: wrap;">
-            <span style="font-size: 13px; color: #6b7280;">动态效果:</span>
-            <select id="effectType" class="graphic-edit-only" style="padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 4px;" onchange="updateSelectedEffect()">
+    <div id="graphicCanvas">
+      <div class="panel-frame">
+        <div class="toolbar-row">
+          <button id="graphicSelect" class="on" onclick="setGraphicTool('select')">选择</button>
+          <button id="graphicRectangle" class="graphic-edit-only" onclick="setGraphicTool('rectangle')">方框</button>
+          <button id="graphicText" class="graphic-edit-only" onclick="setGraphicTool('text')">文字</button>
+          <button id="graphicValueBox" class="graphic-edit-only" onclick="setGraphicTool('valueBox')">数值</button>
+          <button class="graphic-edit-only danger" onclick="clearGraphicCanvas()">清空</button>
+          <div class="spacer">
+            <span class="muted">动态效果</span>
+            <select id="effectType" class="graphic-edit-only" onchange="updateSelectedEffect()">
               <option value="none">无效果</option>
               <option value="blink">数值闪烁</option>
               <option value="bgBlink">背景闪烁</option>
               <option value="colorChange">颜色变化</option>
             </select>
-            <span style="font-size: 13px; color: #6b7280;">历史:</span>
-            <select id="graphicHistory" style="padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 4px; max-width: 240px;">
+            <span class="muted">历史</span>
+            <select id="graphicHistory">
               <option value="">还没有历史版本</option>
             </select>
-            <button type="button" onclick="restoreGraphicHistory()" style="padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff;">恢复</button>
-            <span id="graphicSaveStatus" style="font-size: 12px; color: #6b7280;"></span>
+            <button type="button" onclick="restoreGraphicHistory()">恢复</button>
+            <span id="graphicSaveStatus" class="muted"></span>
           </div>
         </div>
-        
         <div style="position: relative;">
-          <canvas id="canvas" width="1000" height="600" style="border: 1px solid #d1d5db; background: #f9fafb; width: 100%; max-width: 1000px;"></canvas>
-          <div id="graphicHint" style="position: absolute; top: 10px; left: 10px; background: rgba(255,255,255,0.9); padding: 8px 12px; border-radius: 4px; font-size: 13px; color: #6b7280;">
-            点击画布添加组件 | 拖动调整位置
-          </div>
+          <canvas id="canvas" width="1000" height="600"></canvas>
+          <div id="graphicHint" class="muted" style="position: absolute; top: 10px; left: 10px;">点击画布添加组件，拖动调整位置</div>
         </div>
-        
-        <div id="graphicProperties" style="margin-top: 20px; padding: 16px; background: #f9fafb; border-radius: 6px; display: none;">
-          <h4 style="margin: 0 0 12px;">属性设置</h4>
+        <div id="graphicProperties" style="display: none;">
+          <h4>属性设置</h4>
           <div id="graphicPropertyForm"></div>
         </div>
       </div>
@@ -299,6 +283,8 @@
       <div class="signals-grid" id="signalsGrid"></div>
     </div>
   </main>
+    </div>
+  </div>
   
   <script>
     let currentMode = 'edit';
@@ -309,10 +295,76 @@
     let graphicAnimTimer = null;
     let graphicBound = false;
     let graphicSaveTimer = null;
-    let graphicLayoutReady = false;
+    let signalRanges = {};
+
+    function cssVar(name, fallback) {
+      const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      return value || fallback;
+    }
+
+    function gaugeColor(ratio) {
+      if (ratio >= 0.85) return cssVar('--gauge-high', '#f2495c');
+      if (ratio >= 0.7) return cssVar('--gauge-mid', '#fade2a');
+      return cssVar('--gauge-low', '#73bf69');
+    }
+
+    function gaugeMarkup(ratio) {
+      const p = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
+      const len = 150.8;
+      const dash = (p * len).toFixed(1);
+      return `<svg class="gauge" viewBox="0 0 120 74" aria-hidden="true">
+        <path d="M12 64 A 48 48 0 0 1 108 64" fill="none" stroke="#2c3235" stroke-width="8" stroke-linecap="round"/>
+        <path d="M12 64 A 48 48 0 0 1 108 64" fill="none" stroke="${gaugeColor(p)}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${dash} ${len}"/>
+      </svg>`;
+    }
+
+    function signalRatio(name, value) {
+      if (value === true) return 1;
+      if (value === false) return 0;
+      const number = typeof value === 'number' ? value : parseFloat(value);
+      if (!Number.isFinite(number)) return 0;
+      const range = signalRanges[name] || { min: 0, max: 100 };
+      const span = range.max - range.min || 100;
+      return (number - range.min) / span;
+    }
+
+    function panelInk(color, fallback) {
+      return color || fallback;
+    }
+
+    const THEME_KEY = 'wavewareTheme';
+    const THEME_DEFAULTS = { accent: '#ff9830', gaugeLow: '#73bf69', gaugeMid: '#fade2a', gaugeHigh: '#f2495c' };
+
+    function applyTheme(theme) {
+      const root = document.documentElement;
+      root.style.setProperty('--accent', theme.accent);
+      root.style.setProperty('--gauge-low', theme.gaugeLow);
+      root.style.setProperty('--gauge-mid', theme.gaugeMid);
+      root.style.setProperty('--gauge-high', theme.gaugeHigh);
+    }
+
+    function loadTheme() {
+      let theme = Object.assign({}, THEME_DEFAULTS);
+      try {
+        const saved = JSON.parse(localStorage.getItem(THEME_KEY) || 'null');
+        if (saved && typeof saved === 'object') theme = Object.assign(theme, saved);
+      } catch (error) {}
+      applyTheme(theme);
+      document.querySelectorAll('[data-theme]').forEach(input => {
+        input.value = theme[input.dataset.theme] || input.value;
+        input.addEventListener('input', () => {
+          theme[input.dataset.theme] = input.value;
+          localStorage.setItem(THEME_KEY, JSON.stringify(theme));
+          applyTheme(theme);
+          if (currentMode === 'blocks') renderBlocks();
+          if (graphicCtx) drawGraphicCanvas();
+        });
+      });
+    }
     
     // 初始化数据
     async function init() {
+      loadTheme();
       await loadSignals();
       loadBlocks();
       await fetchGraphicLayout();
@@ -325,8 +377,18 @@
       try {
         const response = await fetch('/api/bootstrap');
         const data = await response.json();
+        const channels = data.channels || {};
+        signalRanges = {};
+        Object.entries(data.signals || {}).forEach(([name, spec]) => {
+          if (spec.source === 'electrolyzer') {
+            const el = data.electrolyzer || {};
+            signalRanges[name] = { min: Number(el.min) || 0, max: Number(el.max) || 100 };
+          } else {
+            const channel = (channels[spec.channel_type] || {})[String(spec.channel_id)] || {};
+            signalRanges[name] = { min: Number(channel.min) || 0, max: Number(channel.max) || 100 };
+          }
+        });
         
-        // 从API获取信号
         availableSignals = (data.runtime?.signals || []).map(signal => ({
           name: signal.name,
           value: signal.value,
@@ -610,9 +672,8 @@
           
           <div class="block-header">
             <div class="block-title">${block.title}</div>
-            <div class="block-id">${block.id}</div>
           </div>
-          
+          ${gaugeMarkup(signalRatio(block.signalName, currentValue))}
           <div class="block-value">
             ${formatValue(currentValue)}<span class="block-unit">${block.unit}</span>
           </div>
@@ -852,13 +913,13 @@
       ['graphicSelect', 'graphicRectangle', 'graphicText', 'graphicValueBox'].forEach(id => {
         const btn = document.getElementById(id);
         if (!btn) return;
-        btn.style.background = '#fff';
-        btn.style.color = '#1f2937';
+        btn.classList.remove('on');
+        btn.style.background = '';
+        btn.style.color = '';
       });
       
       const toolBtn = document.getElementById('graphic' + tool.charAt(0).toUpperCase() + tool.slice(1));
-      if (toolBtn) toolBtn.style.background = '#2563eb';
-      if (toolBtn) toolBtn.style.color = 'white';
+      if (toolBtn) toolBtn.classList.add('on');
     }
     
     // 鼠标事件处理
@@ -998,8 +1059,8 @@
             width: 200,
             height: 150,
             label: '方框',
-            backgroundColor: '#ffffff',
-            borderColor: '#d1d5db',
+            backgroundColor: '#181b1f',
+            borderColor: '#2c3235',
             borderWidth: 2,
             text: '容器'
           };
@@ -1013,7 +1074,7 @@
             height: 40,
             label: '文字',
             text: '标签文字',
-            color: '#374151',
+            color: '#d8d9da',
             fontSize: 16
           };
           break;
@@ -1028,10 +1089,10 @@
             signalName: '',
             unit: '',
             format: '{value} {unit}',
-            color: '#1f2937',
+            color: '#ffffff',
             fontSize: 24,
-            backgroundColor: '#f9fafb',
-            borderColor: '#d1d5db'
+            backgroundColor: '#181b1f',
+            borderColor: '#2c3235'
           };
           break;
       }
@@ -1080,7 +1141,7 @@
     // 绘制网格
     function drawGraphicGrid() {
       const gridSize = 20;
-      graphicCtx.strokeStyle = '#e5e7eb';
+      graphicCtx.strokeStyle = '#22252b';
       graphicCtx.lineWidth = 0.5;
       
       // 垂直线
@@ -1117,14 +1178,16 @@
       }
       
       // 显示标签
-      graphicCtx.fillStyle = '#6b7280';
+      graphicCtx.fillStyle = '#8e8e8e';
       graphicCtx.font = '10px sans-serif';
       graphicCtx.fillText(element.label || '元素', x, y - 5);
     }
     
     // 绘制方框
     function drawGraphicRectangle(element) {
-      const { x, y, width, height, backgroundColor = '#ffffff', borderColor = '#d1d5db', borderWidth = 2, text = '' } = element;
+      const backgroundColor = panelInk(element.backgroundColor, '#181b1f');
+      const borderColor = panelInk(element.borderColor, '#2c3235');
+      const { x, y, width, height, borderWidth = 2, text = '' } = element;
       
       graphicCtx.fillStyle = backgroundColor;
       graphicCtx.fillRect(x, y, width, height);
@@ -1134,7 +1197,7 @@
       graphicCtx.strokeRect(x, y, width, height);
       
       if (text) {
-        graphicCtx.fillStyle = '#374151';
+        graphicCtx.fillStyle = panelInk(element.color, '#d8d9da');
         graphicCtx.font = '14px sans-serif';
         graphicCtx.textAlign = 'center';
         graphicCtx.textBaseline = 'middle';
@@ -1144,7 +1207,8 @@
     
     // 绘制文字
     function drawGraphicText(element) {
-      const { x, y, width, height, text = '文字', color = '#374151', fontSize = 16 } = element;
+      const color = panelInk(element.color, '#d8d9da');
+      const { x, y, width, height, text = '文字', fontSize = 16 } = element;
       
       graphicCtx.fillStyle = color;
       graphicCtx.font = `${fontSize}px sans-serif`;
@@ -1155,7 +1219,10 @@
     
     // 绘制数值框（带动态效果）
     function drawGraphicValueBox(element) {
-      const { x, y, width, height, backgroundColor = '#f9fafb', borderColor = '#d1d5db', signalName, unit, format = '{value} {unit}', color = '#1f2937', fontSize = 24, effect = {} } = element;
+      const backgroundColor = panelInk(element.backgroundColor, '#181b1f');
+      const borderColor = panelInk(element.borderColor, '#2c3235');
+      const color = panelInk(element.color, '#ffffff');
+      const { x, y, width, height, signalName, unit, format = '{value} {unit}', fontSize = 24, effect = {} } = element;
       
       // 获取信号值
       const signal = availableSignals.find(s => s.name === signalName);
@@ -1211,12 +1278,28 @@
       graphicCtx.lineWidth = 1;
       graphicCtx.strokeRect(x, y, width, height);
       
-      // 绘制数值
+      const ratio = Number.isFinite(signalValue) ? Math.max(0, Math.min(1, signalRatio(signalName, signalValue))) : 0;
+      {
+        const cx = x + width / 2;
+        const cy = y + Math.min(height * 0.62, height - 18);
+        const radius = Math.max(16, Math.min(width * 0.34, height * 0.32));
+        graphicCtx.lineWidth = Math.max(4, radius * 0.16);
+        graphicCtx.lineCap = 'round';
+        graphicCtx.beginPath();
+        graphicCtx.strokeStyle = '#2c3235';
+        graphicCtx.arc(cx, cy, radius, Math.PI, 0);
+        graphicCtx.stroke();
+        graphicCtx.beginPath();
+        graphicCtx.strokeStyle = showEffect ? (effect.color || '#f2495c') : gaugeColor(ratio);
+        graphicCtx.arc(cx, cy, radius, Math.PI, Math.PI + Math.PI * ratio);
+        graphicCtx.stroke();
+      }
+      
       graphicCtx.fillStyle = currentTextColor;
       graphicCtx.font = `${fontSize}px sans-serif`;
       graphicCtx.textAlign = 'center';
       graphicCtx.textBaseline = 'middle';
-      graphicCtx.fillText(displayText, x + width / 2, y + height / 2);
+      graphicCtx.fillText(displayText, x + width / 2, y + height * 0.78);
       
       // 如果触发效果，绘制警报标志
       if (showEffect) {
@@ -1285,6 +1368,15 @@
       
       let html = '';
       const element = graphicSelectedElement;
+      const colorField = (label, key, fallback) => {
+        const raw = element[key] || fallback;
+        const value = /^#[0-9a-fA-F]{6}$/.test(raw) ? raw : fallback;
+        return `
+          <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
+            <label>${label}:</label>
+            <input type="color" value="${value}" onchange="updateGraphicProperty('${key}', this.value)">
+          </div>`;
+      };
       
       // 通用属性
       html += `
@@ -1310,6 +1402,13 @@
             <input type="number" value="${element.height}" onchange="updateGraphicSize('height', this.value)" min="30" max="300" step="10">
           </div>
       `;
+      if (element.type === 'rectangle' || element.type === 'valueBox') {
+        html += colorField('背景', 'backgroundColor', '#181b1f');
+        html += colorField('边框', 'borderColor', '#2c3235');
+      }
+      if (element.type === 'text' || element.type === 'rectangle' || element.type === 'valueBox') {
+        html += colorField('文字色', 'color', element.type === 'valueBox' ? '#ffffff' : '#d8d9da');
+      }
       
       // 类型特定属性
       if (element.type === 'valueBox') {
