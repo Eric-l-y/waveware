@@ -1,7 +1,7 @@
 from flask import Blueprint, jsonify, request
 
 from modules.channel_manager import load_config
-from services.auto_control import get_runtime
+from services.auto_control_with_calc import get_runtime
 
 auto_bp = Blueprint("auto", __name__)
 

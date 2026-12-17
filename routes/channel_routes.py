@@ -2,7 +2,7 @@ from flask import Blueprint, jsonify, request
 
 from modules import modbus_ao, modbus_do
 from modules.channel_manager import TYPES, add_channel, delete_channel, load_config, update_channel
-from services.auto_control import get_runtime
+from services.auto_control_with_calc import get_runtime
 
 channel_bp = Blueprint("channels", __name__)
 

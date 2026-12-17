@@ -9,6 +9,217 @@
   "scan_interval": 0.5,
   "io_timeout": 0.5,
   "channels": {
+    "ai": {
+      "1": {
+        "enabled": true,
+        "port": "B",
+        "slave_id": 1,
+        "register": "0x0000",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "V",
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AI8(B) 0-10V 通道1"
+      },
+      "2": {
+        "enabled": true,
+        "port": "B",
+        "slave_id": 1,
+        "register": "0x0001",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "V",
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AI8(B) 0-10V 通道2"
+      },
+      "3": {
+        "enabled": true,
+        "port": "B",
+        "slave_id": 1,
+        "register": "0x0002",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "V",
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AI8(B) 0-10V 通道3"
+      },
+      "4": {
+        "enabled": true,
+        "port": "B",
+        "slave_id": 1,
+        "register": "0x0003",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "V",
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AI8(B) 0-10V 通道4"
+      },
+      "5": {
+        "enabled": true,
+        "port": "B",
+        "slave_id": 1,
+        "register": "0x0004",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "V",
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AI8(B) 0-10V 通道5"
+      },
+      "6": {
+        "enabled": true,
+        "port": "B",
+        "slave_id": 1,
+        "register": "0x0005",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "V",
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AI8(B) 0-10V 通道6"
+      },
+      "7": {
+        "enabled": true,
+        "port": "B",
+        "slave_id": 1,
+        "register": "0x0006",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "V",
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AI8(B) 0-10V 通道7"
+      },
+      "8": {
+        "enabled": true,
+        "port": "B",
+        "slave_id": 1,
+        "register": "0x0007",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "V",
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AI8(B) 0-10V 通道8"
+      },
+      "9": {
+        "enabled": true,
+        "port": "D",
+        "slave_id": 1,
+        "register": "0x0000",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 4.0,
+        "max": 20.0,
+        "desc": "AI8 4-20mA 通道1"
+      },
+      "10": {
+        "enabled": true,
+        "port": "D",
+        "slave_id": 1,
+        "register": "0x0001",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 4.0,
+        "max": 20.0,
+        "desc": "AI8 4-20mA 通道2"
+      },
+      "11": {
+        "enabled": true,
+        "port": "D",
+        "slave_id": 1,
+        "register": "0x0002",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 4.0,
+        "max": 20.0,
+        "desc": "AI8 4-20mA 通道3"
+      },
+      "12": {
+        "enabled": true,
+        "port": "D",
+        "slave_id": 1,
+        "register": "0x0003",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 4.0,
+        "max": 20.0,
+        "desc": "AI8 4-20mA 通道4"
+      },
+      "13": {
+        "enabled": true,
+        "port": "D",
+        "slave_id": 1,
+        "register": "0x0004",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 4.0,
+        "max": 20.0,
+        "desc": "AI8 4-20mA 通道5"
+      },
+      "14": {
+        "enabled": true,
+        "port": "D",
+        "slave_id": 1,
+        "register": "0x0005",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 4.0,
+        "max": 20.0,
+        "desc": "AI8 4-20mA 通道6"
+      },
+      "15": {
+        "enabled": true,
+        "port": "D",
+        "slave_id": 1,
+        "register": "0x0006",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 4.0,
+        "max": 20.0,
+        "desc": "AI8 4-20mA 通道7"
+      },
+      "16": {
+        "enabled": true,
+        "port": "D",
+        "slave_id": 1,
+        "register": "0x0007",
+        "function": "input",
+        "scale": 0.001,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 4.0,
+        "max": 20.0,
+        "desc": "AI8 4-20mA 通道8"
+      }
+    },
+    "di": {},
     "ao": {
       "1": {
         "enabled": true,
@@ -16,12 +227,12 @@
         "slave_id": 1,
         "register": "0x0000",
         "function": "holding",
-        "scale": 1000,
-        "offset": 0,
+        "scale": 1000.0,
+        "offset": 0.0,
         "unit": "V",
-        "min": 0,
-        "max": 10,
-        "desc": "通道1"
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AO8(B) 0-10V 通道1"
       },
       "2": {
         "enabled": true,
@@ -29,12 +240,12 @@
         "slave_id": 1,
         "register": "0x0001",
         "function": "holding",
-        "scale": 1000,
-        "offset": 0,
+        "scale": 1000.0,
+        "offset": 0.0,
         "unit": "V",
-        "min": 0,
-        "max": 10,
-        "desc": "通道2"
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AO8(B) 0-10V 通道2"
       },
       "3": {
         "enabled": true,
@@ -42,12 +253,12 @@
         "slave_id": 1,
         "register": "0x0002",
         "function": "holding",
-        "scale": 1000,
-        "offset": 0,
+        "scale": 1000.0,
+        "offset": 0.0,
         "unit": "V",
-        "min": 0,
-        "max": 10,
-        "desc": "通道3"
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AO8(B) 0-10V 通道3"
       },
       "4": {
         "enabled": true,
@@ -55,32 +266,379 @@
         "slave_id": 1,
         "register": "0x0003",
         "function": "holding",
-        "scale": 1000,
-        "offset": 0,
+        "scale": 1000.0,
+        "offset": 0.0,
         "unit": "V",
-        "min": 0,
-        "max": 10,
-        "desc": "通道4"
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AO8(B) 0-10V 通道4"
+      },
+      "5": {
+        "enabled": true,
+        "port": "A",
+        "slave_id": 1,
+        "register": "0x0004",
+        "function": "holding",
+        "scale": 1000.0,
+        "offset": 0.0,
+        "unit": "V",
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AO8(B) 0-10V 通道5"
+      },
+      "6": {
+        "enabled": true,
+        "port": "A",
+        "slave_id": 1,
+        "register": "0x0005",
+        "function": "holding",
+        "scale": 1000.0,
+        "offset": 0.0,
+        "unit": "V",
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AO8(B) 0-10V 通道6"
+      },
+      "7": {
+        "enabled": true,
+        "port": "A",
+        "slave_id": 1,
+        "register": "0x0006",
+        "function": "holding",
+        "scale": 1000.0,
+        "offset": 0.0,
+        "unit": "V",
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AO8(B) 0-10V 通道7"
+      },
+      "8": {
+        "enabled": true,
+        "port": "A",
+        "slave_id": 1,
+        "register": "0x0007",
+        "function": "holding",
+        "scale": 1000.0,
+        "offset": 0.0,
+        "unit": "V",
+        "min": 0.0,
+        "max": 10.0,
+        "desc": "AO8(B) 0-10V 通道8"
+      },
+      "9": {
+        "enabled": true,
+        "port": "C",
+        "slave_id": 1,
+        "register": "0x0000",
+        "function": "holding",
+        "scale": 1000.0,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 0.0,
+        "max": 20.0,
+        "desc": "AO8 0-20mA 通道1"
+      },
+      "10": {
+        "enabled": true,
+        "port": "C",
+        "slave_id": 1,
+        "register": "0x0001",
+        "function": "holding",
+        "scale": 1000.0,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 0.0,
+        "max": 20.0,
+        "desc": "AO8 0-20mA 通道2"
+      },
+      "11": {
+        "enabled": true,
+        "port": "C",
+        "slave_id": 1,
+        "register": "0x0002",
+        "function": "holding",
+        "scale": 1000.0,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 0.0,
+        "max": 20.0,
+        "desc": "AO8 0-20mA 通道3"
+      },
+      "12": {
+        "enabled": true,
+        "port": "C",
+        "slave_id": 1,
+        "register": "0x0003",
+        "function": "holding",
+        "scale": 1000.0,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 0.0,
+        "max": 20.0,
+        "desc": "AO8 0-20mA 通道4"
+      },
+      "13": {
+        "enabled": true,
+        "port": "C",
+        "slave_id": 1,
+        "register": "0x0004",
+        "function": "holding",
+        "scale": 1000.0,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 0.0,
+        "max": 20.0,
+        "desc": "AO8 0-20mA 通道5"
+      },
+      "14": {
+        "enabled": true,
+        "port": "C",
+        "slave_id": 1,
+        "register": "0x0005",
+        "function": "holding",
+        "scale": 1000.0,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 0.0,
+        "max": 20.0,
+        "desc": "AO8 0-20mA 通道6"
+      },
+      "15": {
+        "enabled": true,
+        "port": "C",
+        "slave_id": 1,
+        "register": "0x0006",
+        "function": "holding",
+        "scale": 1000.0,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 0.0,
+        "max": 20.0,
+        "desc": "AO8 0-20mA 通道7"
+      },
+      "16": {
+        "enabled": true,
+        "port": "C",
+        "slave_id": 1,
+        "register": "0x0007",
+        "function": "holding",
+        "scale": 1000.0,
+        "offset": 0.0,
+        "unit": "mA",
+        "min": 0.0,
+        "max": 20.0,
+        "desc": "AO8 0-20mA 通道8"
       }
     },
-    "ai": {},
-    "do": {},
-    "di": {}
+    "do": {}
   },
-  "signals": {},
+  "signals": {
+    "AI_1": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "1"
+    },
+    "AI_2": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "2"
+    },
+    "AI_3": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "3"
+    },
+    "AI_4": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "4"
+    },
+    "AI_5": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "5"
+    },
+    "AI_6": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "6"
+    },
+    "AI_7": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "7"
+    },
+    "AI_8": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "8"
+    },
+    "AI_9": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "9"
+    },
+    "AI_10": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "10"
+    },
+    "AI_11": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "11"
+    },
+    "AI_12": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "12"
+    },
+    "AI_13": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "13"
+    },
+    "AI_14": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "14"
+    },
+    "AI_15": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "15"
+    },
+    "AI_16": {
+      "direction": "input",
+      "source": "channel",
+      "channel_type": "ai",
+      "channel_id": "16"
+    },
+    "AO_1": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "1"
+    },
+    "AO_2": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "2"
+    },
+    "AO_3": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "3"
+    },
+    "AO_4": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "4"
+    },
+    "AO_5": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "5"
+    },
+    "AO_6": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "6"
+    },
+    "AO_7": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "7"
+    },
+    "AO_8": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "8"
+    },
+    "AO_9": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "9"
+    },
+    "AO_10": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "10"
+    },
+    "AO_11": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "11"
+    },
+    "AO_12": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "12"
+    },
+    "AO_13": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "13"
+    },
+    "AO_14": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "14"
+    },
+    "AO_15": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "15"
+    },
+    "AO_16": {
+      "direction": "output",
+      "source": "channel",
+      "channel_type": "ao",
+      "channel_id": "16"
+    }
+  },
   "electrolyzer": {
     "enabled": false,
     "port": "B",
     "slave_id": 1,
     "setpoint_register": "0x0000",
-    "scale": 1,
+    "scale": 1.0,
     "unit": "A",
-    "min": 0,
-    "max": 100
+    "min": 0.0,
+    "max": 100.0
   },
   "logic": [],
   "safety": {
-    "stale_timeout_s": 3,
+    "stale_timeout_s": 3.0,
     "on_input_fault": []
   },
   "pid": {
