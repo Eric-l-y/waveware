@@ -363,6 +363,36 @@ def save_signal(name, spec):
         return True, "已保存"
 
 
+def rename_signal(old_name, new_name):
+    old_name = str(old_name or "").strip()
+    new_name = str(new_name or "").strip()
+    if not new_name or len(new_name) > 32:
+        return False, "信号名需为 1 到 32 个字符"
+    with _lock:
+        cfg = _read()
+        if old_name not in cfg["signals"]:
+            return False, "信号不存在"
+        if old_name == new_name:
+            return True, "已保存"
+        if new_name in cfg["signals"]:
+            return False, "信号名已存在"
+        rebuilt = {}
+        for name, spec in cfg["signals"].items():
+            rebuilt[new_name if name == old_name else name] = spec
+        cfg["signals"] = rebuilt
+        for rule in cfg["logic"]:
+            if rule["when"]["signal"] == old_name:
+                rule["when"]["signal"] = new_name
+            for item in rule["actions"]:
+                if item["signal"] == old_name:
+                    item["signal"] = new_name
+        for item in cfg["safety"]["on_input_fault"]:
+            if item["signal"] == old_name:
+                item["signal"] = new_name
+        _write(cfg)
+        return True, "已重命名"
+
+
 def delete_signal(name):
     with _lock:
         cfg = _read()

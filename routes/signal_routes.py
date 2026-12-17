@@ -1,6 +1,6 @@
 from flask import Blueprint, jsonify, request
 
-from modules.channel_manager import delete_signal, load_config, save_signal
+from modules.channel_manager import delete_signal, load_config, rename_signal, save_signal
 
 signal_bp = Blueprint("signals", __name__)
 
@@ -20,7 +20,10 @@ def api_signals():
     return jsonify({"ok": ok, "msg": msg}), (200 if ok else 400)
 
 
-@signal_bp.route("/api/signals/<name>", methods=["DELETE"])
+@signal_bp.route("/api/signals/<name>", methods=["PUT", "DELETE"])
 def api_signal_item(name):
-    ok, msg = delete_signal(name)
+    if request.method == "DELETE":
+        ok, msg = delete_signal(name)
+    else:
+        ok, msg = rename_signal(name, _json().get("name"))
     return jsonify({"ok": ok, "msg": msg}), (200 if ok else 400)

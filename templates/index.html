@@ -665,8 +665,10 @@
 
     function signalRow(name, spec) {
       const tr = document.createElement("tr");
+      const nameInput = field(name);
+      nameInput.style.width = "160px";
       const nameCell = document.createElement("td");
-      nameCell.textContent = name;
+      nameCell.appendChild(nameInput);
       const dir = document.createElement("td");
       dir.textContent = spec.direction === "input" ? "输入" : "输出";
       const source = document.createElement("td");
@@ -674,6 +676,11 @@
         ? "电解电源设定"
         : spec.channel_type.toUpperCase() + " #" + spec.channel_id;
       const ops = document.createElement("td");
+      ops.appendChild(btn("保存", "ghost", async () => {
+        const result = await put("/api/signals/" + encodeURIComponent(name), { name: nameInput.value.trim() });
+        showMsg("signalMsg", result.msg, result.ok);
+        if (result.ok) await reload();
+      }));
       ops.appendChild(btn("删除", "danger", async () => {
         const result = await api("/api/signals/" + encodeURIComponent(name), { method: "DELETE" });
         showMsg("signalMsg", result.msg, result.ok);
