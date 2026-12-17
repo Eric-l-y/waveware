@@ -4,6 +4,35 @@
 
 ## 版本历史
 
+### v1.5.2 - 2026-12-17
+**信号重命名功能**
+
+**用户需求**：
+- 信号列表支持在线重命名
+- 信号名更改后自动更新相关配置（逻辑规则、安全设置等）
+
+**对应修改**：
+1. `modules/channel_manager.py`：
+   - 新增 `rename_signal(old_name, new_name)` 函数
+   - 信号名长度限制（1-32字符）
+   - 重命名时自动更新相关配置：
+     - 逻辑规则中的触发信号
+     - 逻辑规则中的动作信号
+     - 安全故障处理配置中的信号
+2. `routes/signal_routes.py`：
+   - `PUT /api/signals/<name>` 支持信号重命名
+   - 同一端点同时支持 `PUT`（重命名）和 `DELETE`（删除）
+3. `templates/index.html`：
+   - 信号列表中的信号名称改为可编辑输入框
+   - 添加"保存"按钮用于重命名操作
+   - 输入框宽度设为160px以适配中英文信号名
+
+**迁移**：
+1. 更新 `modules/channel_manager.py`、`routes/signal_routes.py`、`templates/index.html`
+2. 重启应用后，信号列表页可直接编辑信号名称
+
+---
+
 ### v1.5.1 - 2026-12-07
 **颜色可以改**
 
