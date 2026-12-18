@@ -34,5 +34,8 @@ def api_ao_config():
 
 @ao_bp.route("/api/ao_config/<dev_id>", methods=["POST"])
 def api_ao_config_update(dev_id):
-    ok, msg = update_channel("ao", dev_id, request.get_json(silent=True) or {})
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"ok": False, "msg": "请求体必须是 JSON 对象"}), 400
+    ok, msg = update_channel("ao", dev_id, data)
     return jsonify({"ok": ok, "msg": msg}), (200 if ok else 400)

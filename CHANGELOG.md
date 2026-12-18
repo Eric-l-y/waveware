@@ -4,6 +4,123 @@
 
 ## 版本历史
 
+### v1.6.4 - 2026-12-18
+**修复配置文件格式与运维脚本问题**
+
+**用户需求**：
+- 解决配置文件与运维脚本问题，并记入修改日志
+
+**对应修改**：
+1. `config_example_with_calculations.json`：
+   - 移除导致标准 JSON 解析失败的 `//` 单行注释，修复 `calc3` 的信号引用使其与 `signals` 保持一致
+2. `config_template.json` 与 `modules/channel_manager.py`：
+   - 将 `config_template.json` 规范为可直接使用的标准配置结构（移除嵌套的 `_example_*` / `_comment_*` 占位键，默认通道设为 `enabled: false`）
+   - `_normalize()` 与 `_clean_calculations()` 自动过滤以 `_` 开头的元信息键，避免模板注释键被当作实际端口/通道/信号加载
+3. `config_with_examples.json`：
+   - 修复 `calculations.user_to_mA` 引用未定义信号 `"用户设定值"` 的问题，改为绑定示例配置中已存在的 `"比例阀输出"`
+4. 新增 `requirements.txt`：
+   - 补充 `flask` 与 `pymodbus` 依赖清单，与 `DEPLOYMENT_GUIDE.md` 和 `update_system.sh` 对齐
+5. `update_system.sh`：
+   - `backup_system()` 补充备份 `graphic_layout.json`（如存在）并修复 `find` 文件列表过滤条件
+   - `check_system()` 增加 `state.py`、`requirements.txt` 检查、所有 JSON 配置文件格式校验，以及优先使用 `wavewareenv/bin/python` 检测依赖
+   - `deploy_new()` 改用 `tar` 排除 `.git`、`wavewareenv`、`__pycache__`、`backup_*` 与 `graphic_layout.json`，并通过 `requirements.txt` 安装依赖
+   - `update_existing()` 改用临时目录解压更新包并自动清理，同步更新 `.py`/`.html`/`.md`/`.sh`/`requirements.txt`（保留本地 `config.json` 与 `graphic_layout.json` 不被覆盖）
+
+**迁移**：
+1. 拉取或更新 `config_example_with_calculations.json`、`config_template.json`、`config_with_examples.json`、`modules/channel_manager.py`、`requirements.txt` 与 `update_system.sh`
+2. 可执行 `./update_system.sh check` 验证文件完整性与配置文件格式
+
+---
+
+### v1.6.3 - 2026-12-18
+**修复前后端逻辑缺陷与功能不一致问题**
+
+**用户需求**：
+- 解决前后端逻辑缺陷与功能不一致问题
+
+**对应修改**：
+1. `templates/custom_blocks.html`：
+   - 单元块 `writeValue()` 根据绑定信号的 `source`/`channel_type` 分流调用：电解电源走 `/api/runtime/power`，AO 走 `/api/channels/ao/<id>/test`，DO 走 `/api/channels/do/<id>/test`（并渲染开/关选择器）；非输出或只读信号禁止写入
+   - 修复 `drawGraphicValueBox()` 在阈值为 `0` 时因 falsy 判断导致动态效果不触发的问题，并支持布尔型 DI/DO 信号比较
+   - 修复 `addBlock()` 删除中间块后生成重复 ID 的问题，改用时间戳与随机串生成唯一 ID
+   - 修复 `updateBlock()` 切换方向后先保存再清空 `signalName` 且未刷新下拉选项的问题
+   - 显式声明 `graphicLayoutReady`，并让 `addExampleSignals()` 按实际已配置的通道动态创建示例信号
+2. `modules/graphic_layout.py`：
+   - `_clean_element()` 为 `rectangle` 类型保留 `color` 字段，修复方框文字颜色在服务端保存重载后丢失的问题
+3. `templates/index.html`：
+   - 逻辑规则编辑与新增行支持多动作配置（最多 8 个动作，新增 `actionListEditor()`），避免编辑保存时截断原有第 2~8 个动作
+   - 通道配置表的串口字段改为基于已配置串口别名的下拉选择，减少手输错误
+4. `services/auto_control.py`、`modules/pid.py` 与 `modules/channel_manager.py`：
+   - 将 `services/auto_control.py` 改为统一复用 `services/auto_control_with_calc.py` 的导出，消除双份重复控制循环代码
+   - 为 `PIDController.update()` 增加抗积分饱和逻辑并新增 `reset()` 方法
+   - `channel_manager.save_signal()` 禁止在信号仍被逻辑规则或安全策略引用时更改方向
+
+**迁移**：
+1. 更新 `templates/custom_blocks.html`、`templates/index.html`、`modules/graphic_layout.py`、`modules/pid.py`、`modules/channel_manager.py` 及 `services/auto_control.py`
+2. 重启应用并刷新浏览器页面即可生效
+
+---
+
+### v1.6.2 - 2026-12-18
+**安全加固与接口输入校验修复**
+
+**用户需求**：
+- 修复公式执行安全漏洞、接口参数校验不足及前端 XSS 风险
+
+**对应修改**：
+1. `modules/calculator.py`：
+   - 移除原生 `eval()`，改为基于 `ast.parse` 的白名单数学表达式求值器（`_safe_eval()`），仅允许算术/比较/条件运算、数字常量及白名单数学函数，限制递归深度与幂指数上限
+   - 新增 `validate_formula()`，并校验输入、常量及输出结果均为有限数字（拒绝 `NaN`/`Infinity`）
+2. `modules/channel_manager.py`：
+   - `_validate_calculation()` 增加 `validate_formula()` 校验及输入/常量合法标识符检查
+   - `_num()`、`_optional_num()`、`_coerce_for_signal()`、`_validate_rule()`、`save_safety()`、`save_settings()` 增加 `math.isfinite()` 校验，防止 `NaN`/`Infinity` 绕过范围检查
+   - 新增 `save_pid()`，在线程锁内校验白名单 PID 数值字段与 `output_min <= output_max`
+3. `modules/pid.py` 与 `routes/pid_routes.py`：
+   - `PIDController.set_params()` 支持 `output_min`/`output_max` 参数
+   - `/api/pid` 使用 `request.get_json(silent=True)`，校验请求体为 JSON 对象并调用 `save_pid()`，非法参数统一返回 400 JSON
+4. `routes/custom_routes.py`、`routes/ao_routes.py`、`routes/channel_routes.py` 与 `services/auto_control_with_calc.py`：
+   - `/api/graphic-layout`、`/api/graphic-layout/restore`、`/api/ao_config/<dev_id>` 统一校验 JSON 对象类型，避免非字典请求体引发 500 异常
+   - `/api/channels/<kind>/<cid>/test` 与 `Runtime.set_power()` 增加 `math.isfinite()` 检查，拒绝 `NaN`/`Infinity`
+5. `templates/custom_blocks.html`：
+   - 对信号列表、单元块渲染（`renderBlock()`）及图形属性表单（`updateGraphicProperties()`）中拼接的用户文本/属性统一使用 `escapeHtml()` 转义，并对 `block.id` 做安全字符过滤，消除 DOM 破坏与 XSS 风险
+
+**迁移**：
+1. 更新 `modules/calculator.py`、`modules/channel_manager.py`、`modules/pid.py`、`routes/pid_routes.py`、`routes/custom_routes.py`、`routes/ao_routes.py`、`routes/channel_routes.py`、`services/auto_control_with_calc.py` 及 `templates/custom_blocks.html`
+2. 重启应用生效，无需改动现有配置文件结构
+
+---
+
+### v1.6.1 - 2026-12-18
+**修复严重功能性 Bug：计算通道持久化、控制优先级、Modbus 并发锁与启动容错**
+
+**用户需求**：
+- 检查并修复代码中的严重功能性 Bug
+
+**对应修改**：
+1. `modules/channel_manager.py`：
+   - 在 `_empty()` 与 `_normalize()` 中保留并清洗 `calculations` 字段，新增 `_clean_calculation()`、`_clean_calculations()`，避免保存通道、信号或规则时覆盖丢失计算通道配置
+   - `rename_signal()` 同步更新 `calculations` 中的输入信号引用与 `output_signal`
+   - 新增 `save_calculation()`、`delete_calculation()`，支持计算通道配置持久化到 `config.json`
+   - 为默认配置的 `pid` 补全基础参数并在 `_normalize()` 中合并保留已有字段
+2. `modules/calculator.py` 与 `routes/calc_routes.py`：
+   - 为 `Calculator` 增加线程锁 `RLock` 和 `sync_calculations()`，修复 `remove_calculation()` 对不存在 ID 的返回值，支持直接传入配置或从配置文件回退加载
+   - `GET/POST/PUT/DELETE /api/calculations` 与 `channel_manager` 持久化配置同步，统一请求体解析及 400/404 状态码
+3. `services/auto_control_with_calc.py`：
+   - `cycle()` 先在 `self._lock` 内更新输入映像并生成快照传给 `_run_calculations()`，消除无锁并发读取 `self.image` 的竞态
+   - 计算通道输入缺失且未配置 `default` 时不再静默回退为 `0`，由计算器正常返回缺失错误
+   - 调整 `_desired()` 优先级：先应用计算通道输出，再执行 `apply_rules()`，确保安全级别规则覆盖计算通道输出
+4. `modules/modbus_common.py`：
+   - `_session()` 改用 `os.path.realpath(port_path)` 作为串口锁键与缓存路径，避免多别名/软链接指向同一物理串口时并发冲突，并校验 `slave_id`
+   - `_client()` 与 `_drop()` 对 `_clients` 缓存字典的读写均纳入 `_locks_guard` 保护，将耗时的 `connect()`/`close()` 保持在全局锁之外
+5. `state.py`：
+   - 使用 `.get()` 与默认值安全读取 `pid` 配置，修复缺少 `pid` 字段时导入即 `KeyError` 崩溃的问题
+
+**迁移**：
+1. 更新 `modules/channel_manager.py`、`modules/calculator.py`、`modules/modbus_common.py`、`routes/calc_routes.py`、`services/auto_control_with_calc.py` 和 `state.py`
+2. 重启应用生效，无需改动现有 `config.json` 结构
+
+---
+
 ### v1.6.0 - 2026-12-17
 **完整设备配置与扫描运行时集成**
 
@@ -444,7 +561,7 @@ A:
 - 问题修复：增加修订版本
 
 ---
-*最后更新：2026-12-17*
+*最后更新：2026-12-18*
 
 ---
 

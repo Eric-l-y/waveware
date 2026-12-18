@@ -544,8 +544,10 @@
       const enCell = document.createElement("td");
       enCell.appendChild(enabled);
       const desc = field(dev.desc);
-      const port = field(dev.port);
-      port.style.width = "64px";
+      const portAliases = Object.keys((plant && plant.ports) || {});
+      if (dev.port && !portAliases.includes(dev.port)) portAliases.push(dev.port);
+      const port = select(portAliases.map((alias) => [alias, alias]), dev.port);
+      port.style.width = "76px";
       const slave = field(dev.slave_id);
       slave.type = "number";
       slave.style.width = "70px";
@@ -745,7 +747,7 @@
       heading.textContent = "控制逻辑";
       const hint = document.createElement("p");
       hint.className = "hint";
-      hint.textContent = "每条规则读取一个输入信号，写一个输出信号。安全规则盖过普通规则和触摸屏的电源设定。输入无效时，这条规则不会动作。";
+      hint.textContent = "每条规则读取一个输入信号，可执行一个或多个输出动作（最多 8 个）。安全规则盖过普通规则和触摸屏的电源设定。输入无效时，这条规则不会动作。";
       const table = document.createElement("table");
       const thead = document.createElement("thead");
       const hr = document.createElement("tr");
@@ -834,13 +836,72 @@
       return input;
     }
 
-    function rulePayload(enabled, name, level, whenSig, op, whenVal, actionSig, actionVal) {
+    function actionListEditor(initialActions) {
+      const outputs = signalOptions("output");
+      const wrap = document.createElement("div");
+      wrap.style.display = "flex";
+      wrap.style.flexDirection = "column";
+      wrap.style.gap = "6px";
+      const rows = [];
+      const addBtn = btn("+ 动作", "ghost", () => {
+        if (rows.length >= 8) return;
+        const firstSig = outputs[0] || "";
+        addActionRow({ signal: firstSig, value: false });
+      });
+
+      function syncButtons() {
+        addBtn.disabled = rows.length >= 8 || outputs.length === 0;
+        rows.forEach((item) => {
+          item.removeBtn.disabled = rows.length <= 1;
+        });
+      }
+
+      function addActionRow(action) {
+        const rowEl = document.createElement("div");
+        rowEl.className = "row";
+        const actionSig = select(outputs.map((item) => [item, item]), action.signal || outputs[0] || "");
+        let actionVal = actionControl(actionSig.value, action.value);
+        actionSig.addEventListener("change", () => {
+          const next = actionControl(actionSig.value, actionVal.value);
+          actionVal.replaceWith(next);
+          actionVal = next;
+          entry.val = next;
+        });
+        const entry = { rowEl, sig: actionSig, val: actionVal, removeBtn: null };
+        const removeBtn = btn("×", "danger", () => {
+          if (rows.length <= 1) return;
+          const idx = rows.indexOf(entry);
+          if (idx >= 0) rows.splice(idx, 1);
+          rowEl.remove();
+          syncButtons();
+        });
+        removeBtn.title = "移除动作";
+        entry.removeBtn = removeBtn;
+        rows.push(entry);
+        rowEl.append(actionSig, actionVal, removeBtn);
+        wrap.insertBefore(rowEl, addBtn);
+        syncButtons();
+      }
+
+      wrap.appendChild(addBtn);
+      const list = Array.isArray(initialActions) && initialActions.length
+        ? initialActions.slice(0, 8)
+        : [{ signal: outputs[0] || "", value: false }];
+      list.forEach(addActionRow);
+
+      return {
+        node: wrap,
+        getActions: () => rows.map((item) => ({ signal: item.sig.value, value: item.val.value }))
+      };
+    }
+
+    function rulePayload(enabled, name, level, whenSig, op, whenVal, actionsEditor) {
       return {
         enabled: enabled.checked,
         name: name.value.trim() || "未命名规则",
         level: level.value,
         when: { signal: whenSig.value, op: op.value, value: whenVal.value },
-        actions: [{ signal: actionSig.value, value: actionVal.value }]
+        actions: actionsEditor.getActions()
       };
     }
 
@@ -854,28 +915,19 @@
       const whenSig = select(signalOptions("input").map((item) => [item, item]), rule.when.signal);
       const op = select([">", ">=", "<", "<=", "==", "!="].map((item) => [item, item]), rule.when.op);
       let whenVal = conditionControl(whenSig.value, rule.when.value);
-      const actionSig = select(signalOptions("output").map((item) => [item, item]), (rule.actions[0] || {}).signal);
-      let actionVal = actionControl(actionSig.value, (rule.actions[0] || {}).value);
       whenSig.addEventListener("change", () => {
         const next = conditionControl(whenSig.value, whenVal.value);
         whenVal.replaceWith(next);
         whenVal = next;
       });
-      actionSig.addEventListener("change", () => {
-        const next = actionControl(actionSig.value, actionVal.value);
-        actionVal.replaceWith(next);
-        actionVal = next;
-      });
       const cond = document.createElement("div");
       cond.className = "row";
       cond.append(whenSig, op, whenVal);
-      const act = document.createElement("div");
-      act.className = "row";
-      act.append(actionSig, actionVal);
+      const actEditor = actionListEditor(rule.actions);
       const ops = document.createElement("div");
       ops.className = "row";
       ops.appendChild(btn("保存", "ghost", async () => {
-        const result = await put("/api/logic/" + rule.id, rulePayload(enabled, name, level, whenSig, op, whenVal, actionSig, actionVal));
+        const result = await put("/api/logic/" + rule.id, rulePayload(enabled, name, level, whenSig, op, whenVal, actEditor));
         showMsg("logicMsg", result.msg, result.ok);
         if (result.ok) await reload();
       }));
@@ -884,7 +936,7 @@
         showMsg("logicMsg", result.msg, result.ok);
         if (result.ok) await reload();
       }));
-      const cells = [enabled, name, level, cond, act, ops];
+      const cells = [enabled, name, level, cond, actEditor.node, ops];
       cells.forEach((node) => {
         const td = document.createElement("td");
         td.appendChild(node);
@@ -902,34 +954,24 @@
       name.placeholder = "新规则";
       const level = select([["normal", "普通"], ["safety", "安全"]], "normal");
       const inputs = signalOptions("input");
-      const outputs = signalOptions("output");
       const whenSig = select(inputs.map((item) => [item, item]), inputs[0] || "");
       const op = select([">", ">=", "<", "<=", "==", "!="].map((item) => [item, item]), ">");
       let whenVal = conditionControl(whenSig.value, 0);
-      const actionSig = select(outputs.map((item) => [item, item]), outputs[0] || "");
-      let actionVal = actionControl(actionSig.value, false);
       whenSig.addEventListener("change", () => {
         const next = conditionControl(whenSig.value, whenVal.value);
         whenVal.replaceWith(next);
         whenVal = next;
       });
-      actionSig.addEventListener("change", () => {
-        const next = actionControl(actionSig.value, actionVal.value);
-        actionVal.replaceWith(next);
-        actionVal = next;
-      });
       const cond = document.createElement("div");
       cond.className = "row";
       cond.append(whenSig, op, whenVal);
-      const act = document.createElement("div");
-      act.className = "row";
-      act.append(actionSig, actionVal);
+      const actEditor = actionListEditor([]);
       const ops = btn("添加规则", "", async () => {
-        const result = await post("/api/logic", rulePayload(enabled, name, level, whenSig, op, whenVal, actionSig, actionVal));
+        const result = await post("/api/logic", rulePayload(enabled, name, level, whenSig, op, whenVal, actEditor));
         showMsg("logicMsg", result.msg, result.ok);
         if (result.ok) await reload();
       });
-      [enabled, name, level, cond, act, ops].forEach((node) => {
+      [enabled, name, level, cond, actEditor.node, ops].forEach((node) => {
         const td = document.createElement("td");
         td.appendChild(node);
         tr.appendChild(td);

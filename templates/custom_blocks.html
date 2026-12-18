@@ -295,7 +295,9 @@
     let graphicAnimTimer = null;
     let graphicBound = false;
     let graphicSaveTimer = null;
+    let graphicLayoutReady = false;
     let signalRanges = {};
+    let signalSpecs = {};
 
     function cssVar(name, fallback) {
       const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -379,7 +381,8 @@
         const data = await response.json();
         const channels = data.channels || {};
         signalRanges = {};
-        Object.entries(data.signals || {}).forEach(([name, spec]) => {
+        signalSpecs = data.signals || {};
+        Object.entries(signalSpecs).forEach(([name, spec]) => {
           if (spec.source === 'electrolyzer') {
             const el = data.electrolyzer || {};
             signalRanges[name] = { min: Number(el.min) || 0, max: Number(el.max) || 100 };
@@ -445,38 +448,29 @@
     // 添加示例信号（用于测试）
     async function addExampleSignals() {
       try {
-        // 示例信号配置
-        const exampleSignals = [
-          {
-            name: '温度',
-            source: 'channel',
-            channel_type: 'ai',
-            channel_id: '1',
-            direction: 'input'
-          },
-          {
-            name: '压力',
-            source: 'channel',
-            channel_type: 'ai',
-            channel_id: '2',
-            direction: 'input'
-          },
-          {
-            name: '电源设定',
-            source: 'electrolyzer',
-            direction: 'output'
-          },
-          {
-            name: '加热器',
-            source: 'channel',
-            channel_type: 'do',
-            channel_id: '1',
-            direction: 'output'
-          }
-        ];
-        
+        const bootRes = await fetch('/api/bootstrap');
+        const boot = await bootRes.json();
+        const channels = boot.channels || {};
+        const exampleSignals = [];
+        const aiIds = Object.keys(channels.ai || {});
+        const aoIds = Object.keys(channels.ao || {});
+        const doIds = Object.keys(channels.do || {});
+        if (aiIds.length > 0) {
+          exampleSignals.push({ name: '示例_AI1', source: 'channel', channel_type: 'ai', channel_id: aiIds[0] });
+        }
+        if (aiIds.length > 1) {
+          exampleSignals.push({ name: '示例_AI2', source: 'channel', channel_type: 'ai', channel_id: aiIds[1] });
+        }
+        if (aoIds.length > 0) {
+          exampleSignals.push({ name: '示例_AO1', source: 'channel', channel_type: 'ao', channel_id: aoIds[0] });
+        }
+        if (doIds.length > 0) {
+          exampleSignals.push({ name: '示例_DO1', source: 'channel', channel_type: 'do', channel_id: doIds[0] });
+        }
+        exampleSignals.push({ name: '电源设定', source: 'electrolyzer' });
+
         let addedCount = 0;
-        
+
         // 逐个添加信号
         for (const signal of exampleSignals) {
           try {
@@ -485,7 +479,7 @@
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(signal)
             });
-            
+
             const result = await response.json();
             if (result.ok) {
               addedCount++;
@@ -495,15 +489,13 @@
             console.error(`添加信号 ${signal.name} 失败:`, err);
           }
         }
-        
+
         if (addedCount > 0) {
-          alert(`成功添加 ${addedCount} 个示例信号。请刷新页面查看。`);
-          // 重新加载信号
+          alert(`成功添加 ${addedCount} 个示例信号。`);
           await loadSignals();
         } else {
-          alert('添加示例信号失败，请检查API服务是否正常。');
+          alert('未能添加示例信号，请先在主界面确认已有通道。');
         }
-        
       } catch (error) {
         console.error('添加示例信号出错:', error);
         alert('添加示例信号时出错: ' + error.message);
@@ -517,8 +509,8 @@
       
       container.innerHTML = availableSignals.map(signal => `
         <div class="signal-item">
-          <span class="signal-name">${signal.name}</span>
-          <span class="signal-value">${formatValue(signal.value)} ${signal.unit || ''}</span>
+          <span class="signal-name">${escapeHtml(signal.name)}</span>
+          <span class="signal-value">${escapeHtml(formatValue(signal.value))} ${escapeHtml(signal.unit || '')}</span>
         </div>
       `).join('');
     }
@@ -646,13 +638,17 @@
     
     // 渲染单个块
     function renderBlock(block) {
+      const safeId = String(block.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
       const signal = availableSignals.find(s => s.name === block.signalName);
       const currentValue = signal ? signal.value : null;
       const hasError = signal && !signal.ok;
       const errorText = signal ? signal.error : '未绑定信号';
       
+      const spec = signalSpecs[block.signalName];
+      const isDoOutput = spec && spec.source === 'channel' && spec.channel_type === 'do';
+      const isWritableOutput = !!spec && spec.direction === 'output';
       const isInputBlock = block.type === 'input' || block.type === 'both';
-      const canEditInMonitor = block.editableInMonitor && block.direction === 'output';
+      const canEditInMonitor = block.editableInMonitor && block.direction === 'output' && isWritableOutput;
       const showInputControl = (currentMode === 'blocks' && isInputBlock) || 
                               (currentMode === 'monitor' && canEditInMonitor);
       
@@ -662,30 +658,37 @@
       }
       
       return `
-        <div class="block ${block.editing ? 'editing' : ''}" id="block-${block.id}" style="${borderStyle}">
+        <div class="block ${block.editing ? 'editing' : ''}" id="block-${safeId}" style="${borderStyle}">
           <div class="block-actions">
             ${currentMode === 'blocks' ? `
-              <button onclick="editBlock('${block.id}')" title="编辑">✏️</button>
-              <button onclick="deleteBlock('${block.id}')" title="删除">🗑️</button>
+              <button onclick="editBlock('${safeId}')" title="编辑">✏️</button>
+              <button onclick="deleteBlock('${safeId}')" title="删除">🗑️</button>
             ` : ''}
           </div>
           
           <div class="block-header">
-            <div class="block-title">${block.title}</div>
+            <div class="block-title">${escapeHtml(block.title)}</div>
           </div>
           ${gaugeMarkup(signalRatio(block.signalName, currentValue))}
           <div class="block-value">
-            ${formatValue(currentValue)}<span class="block-unit">${block.unit}</span>
+            ${escapeHtml(formatValue(currentValue))}<span class="block-unit">${escapeHtml(block.unit)}</span>
           </div>
           
-          ${hasError ? `<div class="block-error">${errorText}</div>` : ''}
+          ${hasError ? `<div class="block-error">${escapeHtml(errorText)}</div>` : ''}
           
-          ${block.signalName ? `<div style="font-size: 12px; color: #6b7280;">信号: ${block.signalName}</div>` : ''}
+          ${block.signalName ? `<div style="font-size: 12px; color: #6b7280;">信号: ${escapeHtml(block.signalName)}</div>` : ''}
           
           ${showInputControl ? `
             <div class="input-control">
-              <input type="number" id="input-${block.id}" placeholder="输入值" step="any">
-              <button onclick="writeValue('${block.id}')" ${!block.signalName ? 'disabled' : ''}>写入</button>
+              ${isDoOutput ? `
+                <select id="input-${safeId}">
+                  <option value="1">开 (1)</option>
+                  <option value="0">关 (0)</option>
+                </select>
+              ` : `
+                <input type="number" id="input-${safeId}" placeholder="输入值" step="any">
+              `}
+              <button onclick="writeValue('${safeId}')" ${!block.signalName || !isWritableOutput ? 'disabled' : ''}>写入</button>
             </div>
           ` : ''}
           
@@ -693,17 +696,17 @@
             <div class="config-form">
               <div class="config-row">
                 <label>标题:</label>
-                <input type="text" value="${block.title}" onchange="updateBlock('${block.id}', 'title', this.value)">
+                <input type="text" value="${escapeHtml(block.title)}" onchange="updateBlock('${safeId}', 'title', this.value)">
               </div>
               <div class="config-row">
                 <label>信号:</label>
-                <select onchange="updateBlock('${block.id}', 'signalName', this.value)" 
+                <select onchange="updateBlock('${safeId}', 'signalName', this.value)" 
                         style="${availableSignals.filter(s => s.direction === block.direction).length === 0 ? 'border-color: #f59e0b;' : ''}">
                   <option value="">-- 选择信号 --</option>
                   ${availableSignals.filter(s => s.direction === block.direction).length > 0 ? 
                     availableSignals.filter(s => s.direction === block.direction).map(s => `
-                      <option value="${s.name}" ${s.name === block.signalName ? 'selected' : ''}>
-                        ${s.name} (${s.direction === 'input' ? '输入' : '输出'})
+                      <option value="${escapeHtml(s.name)}" ${s.name === block.signalName ? 'selected' : ''}>
+                        ${escapeHtml(s.name)} (${s.direction === 'input' ? '输入' : '输出'})
                       </option>
                     `).join('') : 
                     `<option value="" disabled selected style="color: #f59e0b;">
@@ -719,7 +722,7 @@
               </div>
               <div class="config-row">
                 <label>类型:</label>
-                <select onchange="updateBlock('${block.id}', 'type', this.value)">
+                <select onchange="updateBlock('${safeId}', 'type', this.value)">
                   <option value="display" ${block.type === 'display' ? 'selected' : ''}>仅显示</option>
                   <option value="input" ${block.type === 'input' ? 'selected' : ''}>仅输入</option>
                   <option value="both" ${block.type === 'both' ? 'selected' : ''}>显示+输入</option>
@@ -727,19 +730,19 @@
               </div>
               <div class="config-row">
                 <label>方向:</label>
-                <select onchange="updateBlock('${block.id}', 'direction', this.value)">
+                <select onchange="updateBlock('${safeId}', 'direction', this.value)">
                   <option value="input" ${block.direction === 'input' ? 'selected' : ''}>输入</option>
                   <option value="output" ${block.direction === 'output' ? 'selected' : ''}>输出</option>
                 </select>
               </div>
               <div class="config-row">
                 <label>单位:</label>
-                <input type="text" value="${block.unit}" onchange="updateBlock('${block.id}', 'unit', this.value)">
+                <input type="text" value="${escapeHtml(block.unit)}" onchange="updateBlock('${safeId}', 'unit', this.value)">
               </div>
               <div class="config-row">
                 <label>监控可编辑:</label>
                 <input type="checkbox" ${block.editableInMonitor ? 'checked' : ''} 
-                       onchange="updateBlock('${block.id}', 'editableInMonitor', this.checked)">
+                       onchange="updateBlock('${safeId}', 'editableInMonitor', this.checked)">
               </div>
             </div>
           </div>
@@ -749,7 +752,7 @@
     
     // 添加新块
     function addBlock() {
-      const newId = 'block' + (blocks.length + 1);
+      const newId = 'block_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
       const newBlock = {
         id: newId,
         title: '新单元块',
@@ -778,11 +781,12 @@
       const block = blocks.find(b => b.id === blockId);
       if (block) {
         block[property] = value;
-        saveBlocks();
-        
-        // 如果修改了方向，可能需要清空信号选择
         if (property === 'direction') {
           block.signalName = '';
+        }
+        saveBlocks();
+        if (property === 'direction') {
+          renderBlocks();
         }
       }
     }
@@ -803,31 +807,50 @@
         alert('请先为单元块绑定信号');
         return;
       }
-      
+
+      const spec = signalSpecs[block.signalName];
+      if (!spec || spec.direction !== 'output') {
+        alert('该信号为只读或未绑定可写输出通道');
+        return;
+      }
+
       const input = document.getElementById(`input-${blockId}`);
       const value = parseFloat(input.value);
-      if (isNaN(value)) {
+      if (!Number.isFinite(value)) {
         alert('请输入有效的数值');
         return;
       }
-      
+
+      let url = '';
+      let payload = {};
+      if (spec.source === 'electrolyzer') {
+        url = '/api/runtime/power';
+        payload = { value };
+      } else if (spec.source === 'channel' && spec.channel_type === 'ao') {
+        url = `/api/channels/ao/${encodeURIComponent(spec.channel_id)}/test`;
+        payload = { value };
+      } else if (spec.source === 'channel' && spec.channel_type === 'do') {
+        url = `/api/channels/do/${encodeURIComponent(spec.channel_id)}/test`;
+        payload = { on: value !== 0 };
+      } else {
+        alert('不支持写入该信号类型');
+        return;
+      }
+
       try {
-        // 这里需要根据信号类型调用不同的API
-        // 简化示例：假设所有输出都通过电解电源设定
-        const response = await fetch('/api/runtime/power', {
+        const response = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ value: value })
+          body: JSON.stringify(payload)
         });
-        
+
         const result = await response.json();
         if (result.ok) {
-          alert('写入成功');
-          // 刷新数据
+          alert(result.msg || '写入成功');
           await loadSignals();
           renderBlocks();
         } else {
-          alert('写入失败: ' + result.msg);
+          alert('写入失败: ' + (result.msg || '未知错误'));
         }
       } catch (error) {
         alert('写入出错: ' + error.message);
@@ -1230,7 +1253,9 @@
       let signalValue = null;
       
       if (signal) {
-        signalValue = typeof signal.value === 'number' ? signal.value : parseFloat(signal.value);
+        if (signal.value === true) signalValue = 1;
+        else if (signal.value === false) signalValue = 0;
+        else signalValue = typeof signal.value === 'number' ? signal.value : parseFloat(signal.value);
         const value = formatValue(signal.value);
         displayText = format
           .replace('{value}', value)
@@ -1239,8 +1264,9 @@
       
       // 检查是否触发效果
       let showEffect = false;
-      if (signalValue !== null && effect.type && effect.type !== 'none' && effect.threshold) {
-        showEffect = signalValue > effect.threshold;
+      const threshold = Number(effect.threshold);
+      if (Number.isFinite(signalValue) && effect.type && effect.type !== 'none' && Number.isFinite(threshold)) {
+        showEffect = signalValue > threshold;
       }
       
       // 计算闪烁效果
@@ -1383,23 +1409,23 @@
         <div style="display: grid; gap: 10px;">
           <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
             <label>标签:</label>
-            <input type="text" value="${element.label || ''}" onchange="updateGraphicProperty('label', this.value)">
+            <input type="text" value="${escapeHtml(element.label || '')}" onchange="updateGraphicProperty('label', this.value)">
           </div>
           <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
             <label>位置X:</label>
-            <input type="number" value="${element.x}" onchange="updateGraphicPosition('x', this.value)" step="10">
+            <input type="number" value="${Number(element.x) || 0}" onchange="updateGraphicPosition('x', this.value)" step="10">
           </div>
           <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
             <label>位置Y:</label>
-            <input type="number" value="${element.y}" onchange="updateGraphicPosition('y', this.value)" step="10">
+            <input type="number" value="${Number(element.y) || 0}" onchange="updateGraphicPosition('y', this.value)" step="10">
           </div>
           <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
             <label>宽度:</label>
-            <input type="number" value="${element.width}" onchange="updateGraphicSize('width', this.value)" min="50" max="500" step="10">
+            <input type="number" value="${Number(element.width) || 50}" onchange="updateGraphicSize('width', this.value)" min="50" max="500" step="10">
           </div>
           <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
             <label>高度:</label>
-            <input type="number" value="${element.height}" onchange="updateGraphicSize('height', this.value)" min="30" max="300" step="10">
+            <input type="number" value="${Number(element.height) || 30}" onchange="updateGraphicSize('height', this.value)" min="30" max="300" step="10">
           </div>
       `;
       if (element.type === 'rectangle' || element.type === 'valueBox') {
@@ -1426,7 +1452,7 @@
           </div>
           <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
             <label>单位:</label>
-            <input type="text" value="${element.unit || ''}" onchange="updateGraphicProperty('unit', this.value)">
+            <input type="text" value="${escapeHtml(element.unit || '')}" onchange="updateGraphicProperty('unit', this.value)">
           </div>
         `;
       }
@@ -1435,7 +1461,7 @@
         html += `
           <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
             <label>文字:</label>
-            <input type="text" value="${element.text || ''}" onchange="updateGraphicProperty('text', this.value)">
+            <input type="text" value="${escapeHtml(element.text || '')}" onchange="updateGraphicProperty('text', this.value)">
           </div>
         `;
       }
@@ -1444,7 +1470,7 @@
         html += `
           <div style="display: grid; grid-template-columns: 80px 1fr; align-items: center;">
             <label>文字:</label>
-            <input type="text" value="${element.text || ''}" onchange="updateGraphicProperty('text', this.value)">
+            <input type="text" value="${escapeHtml(element.text || '')}" onchange="updateGraphicProperty('text', this.value)">
           </div>
         `;
       }

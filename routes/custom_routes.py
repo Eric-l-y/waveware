@@ -17,9 +17,14 @@ def get_graphic_layout():
     return jsonify({"elements": data["elements"], "history": history_summary(data)})
 
 
+def _json():
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
 @custom_bp.route("/api/graphic-layout", methods=["PUT"])
 def put_graphic_layout():
-    body = request.get_json(silent=True) or {}
+    body = _json()
     data, changed = save_layout(body.get("elements"))
     return jsonify({
         "ok": True,
@@ -31,7 +36,7 @@ def put_graphic_layout():
 
 @custom_bp.route("/api/graphic-layout/restore", methods=["POST"])
 def restore_graphic_layout():
-    body = request.get_json(silent=True) or {}
+    body = _json()
     data = restore_layout(body.get("id"))
     if data is None:
         return jsonify({"ok": False, "msg": "没有这个历史版本"}), 404

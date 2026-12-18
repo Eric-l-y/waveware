@@ -214,7 +214,7 @@
       "formula": "user_input",
       "inputs": {
         "user_input": {
-          "signal": "用户设定值",
+          "signal": "比例阀输出",
           "default": 12
         }
       },
@@ -222,7 +222,7 @@
       "output_unit": "mA",
       "output_min": 4,
       "output_max": 20,
-      "description": "用户输入值转换为4-20mA信号"
+      "description": "比例阀设定值限幅到4-20mA信号"
     }
   },
   "electrolyzer": {

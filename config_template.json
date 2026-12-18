@@ -1,29 +1,18 @@
 {
-  "_comment": "Waveware 配置文件模板 - 根据实际情况修改",
-  "_version": "1.2.0",
-  "_last_modified": "2026-11-30",
-  
+  "_comment": "Waveware 配置文件模板 - 根据实际情况修改后另存为 config.json",
+  "_version": "1.6.3",
+  "_last_modified": "2026-12-18",
   "ports": {
     "A": "/dev/rs485_portA",
-    "B": "/dev/rs485_portB",
-    "_comment_ports": "串口别名到实际设备路径，根据系统实际修改"
+    "B": "/dev/rs485_portB"
   },
-  
   "baudrate": 9600,
-  "_comment_baudrate": "波特率，所有串口共用，范围1200-256000",
-  
   "scan_interval": 0.5,
-  "_comment_scan_interval": "扫描周期（秒），范围0.1-5",
-  
   "io_timeout": 0.5,
-  "_comment_io_timeout": "通信超时（秒），范围0.1-3",
-  
   "channels": {
-    "_comment_channels": "四种通道类型：ai(模拟输入), di(数字输入), ao(模拟输出), do(数字输出)",
-    
     "ai": {
-      "_example_ai": {
-        "enabled": true,
+      "1": {
+        "enabled": false,
         "desc": "温度探头",
         "port": "A",
         "slave_id": 2,
@@ -33,14 +22,12 @@
         "offset": 0,
         "unit": "℃",
         "min": 0,
-        "max": 100,
-        "_comment": "工程值 = 原始值 × scale + offset"
+        "max": 100
       }
     },
-    
     "di": {
-      "_example_di": {
-        "enabled": true,
+      "1": {
+        "enabled": false,
         "desc": "急停开关",
         "port": "A",
         "slave_id": 3,
@@ -49,10 +36,9 @@
         "unit": ""
       }
     },
-    
     "ao": {
-      "_example_ao": {
-        "enabled": true,
+      "1": {
+        "enabled": false,
         "desc": "4-20mA输出",
         "port": "A",
         "slave_id": 1,
@@ -62,14 +48,12 @@
         "offset": 0,
         "unit": "mA",
         "min": 4,
-        "max": 20,
-        "_comment": "寄存器值 = 工程值 × scale，限制在0-65535"
+        "max": 20
       }
     },
-    
     "do": {
-      "_example_do": {
-        "enabled": true,
+      "1": {
+        "enabled": false,
         "desc": "加热器控制",
         "port": "A",
         "slave_id": 4,
@@ -79,37 +63,28 @@
       }
     }
   },
-  
   "signals": {
-    "_comment_signals": "信号绑定，逻辑规则使用信号名而不是通道号",
-    
-    "_example_temperature": {
+    "温度": {
       "direction": "input",
       "source": "channel",
       "channel_type": "ai",
-      "channel_id": "1",
-      "_comment": "绑定到AI通道1"
+      "channel_id": "1"
     },
-    
-    "_example_heater": {
+    "加热器": {
       "direction": "output",
       "source": "channel",
       "channel_type": "do",
-      "channel_id": "1",
-      "_comment": "绑定到DO通道1"
+      "channel_id": "1"
     }
   },
-  
   "calculations": {
-    "_comment_calculations": "计算通道配置（v1.2.0新增）",
-    
-    "_example_temp_compensation": {
+    "temp_compensation": {
       "name": "温度补偿",
-      "enabled": true,
+      "enabled": false,
       "formula": "raw_temp * 1.1 + 2.5",
       "inputs": {
         "raw_temp": {
-          "signal": "温度原始",
+          "signal": "温度",
           "default": 20
         }
       },
@@ -120,26 +95,8 @@
       "output_max": 150,
       "output_unit": "℃",
       "description": "温度传感器补偿计算"
-    },
-    
-    "_example_mA_to_percent": {
-      "name": "mA转百分比",
-      "enabled": true,
-      "formula": "(mA_input - 4) / 16 * 100",
-      "inputs": {
-        "mA_input": {
-          "signal": "4-20mA信号",
-          "default": 12
-        }
-      },
-      "output_signal": "百分比输出",
-      "output_unit": "%",
-      "output_min": 0,
-      "output_max": 100,
-      "description": "4-20mA信号转0-100%"
     }
   },
-  
   "electrolyzer": {
     "enabled": false,
     "port": "B",
@@ -148,51 +105,37 @@
     "scale": 1,
     "unit": "A",
     "min": 0,
-    "max": 100,
-    "_comment": "电解电源设定，独立于AO通道"
+    "max": 100
   },
-  
   "logic": [
     {
-      "_example_rule": {
-        "id": "rule1",
-        "name": "超温停加热",
-        "level": "safety",
-        "enabled": true,
-        "when": {
-          "signal": "温度",
-          "op": ">",
-          "value": 60
-        },
-        "actions": [
-          {
-            "signal": "加热器",
-            "value": false
-          }
-        ],
-        "_comment": "安全规则盖过普通规则和电源设定"
-      }
+      "id": "rule1",
+      "name": "超温停加热",
+      "level": "safety",
+      "enabled": false,
+      "when": {
+        "signal": "温度",
+        "op": ">",
+        "value": 60
+      },
+      "actions": [
+        {
+          "signal": "加热器",
+          "value": false
+        }
+      ]
     }
   ],
-  
   "safety": {
     "stale_timeout_s": 3,
-    "_comment_stale_timeout": "输入数据有效时间（秒），超时视为失效",
-    
     "on_input_fault": [
       {
-        "_example_safety": {
-          "signal": "泄放阀",
-          "value": true,
-          "_comment": "故障时必须打开的通路"
-        }
+        "signal": "加热器",
+        "value": false
       }
     ]
   },
-  
   "pid": {
-    "_comment_pid": "PID参数（当前版本扫描循环未使用，仅保留接口）",
-    
     "kp": 1.0,
     "ki": 0.1,
     "kd": 0.05,

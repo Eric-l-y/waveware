@@ -1,3 +1,4 @@
+import math
 from flask import Blueprint, jsonify, request
 
 from modules import modbus_ao, modbus_do
@@ -51,6 +52,8 @@ def api_channel_test(kind, cid):
             value = float(data.get("value", 0))
         except (TypeError, ValueError):
             return jsonify({"ok": False, "msg": "请输入有效数字"}), 400
+        if not math.isfinite(value):
+            return jsonify({"ok": False, "msg": "请输入有限数字"}), 400
         ok, msg = modbus_ao.write_channel(dev, value, cfg["ports"], cfg["baudrate"], timeout)
     else:
         ok, msg = modbus_do.set_channel(dev, bool(data.get("on")), cfg["ports"], cfg["baudrate"], timeout)

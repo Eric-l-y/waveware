@@ -3,21 +3,32 @@
 """
 
 from flask import Blueprint, request, jsonify
+from modules.channel_manager import (
+    delete_calculation as remove_persisted_calculation,
+    load_config,
+    save_calculation as persist_calculation,
+)
 from modules.calculator import (
     add_calculation_channel,
     remove_calculation_channel,
     calculate_channel,
     get_calculation_result,
-    get_all_calculations
+    sync_calculations,
 )
 
 calc_bp = Blueprint('calc', __name__)
 
 
+def _json():
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
 @calc_bp.route("/api/calculations", methods=["GET"])
 def list_calculations():
     """列出所有计算通道"""
-    calculations = get_all_calculations()
+    calculations = load_config().get("calculations", {})
+    sync_calculations(calculations)
     return jsonify({
         "ok": True,
         "calculations": calculations
@@ -27,77 +38,64 @@ def list_calculations():
 @calc_bp.route("/api/calculations", methods=["POST"])
 def create_calculation():
     """创建计算通道"""
-    data = request.json
-    
-    if not data or "id" not in data:
+    data = _json()
+
+    if "id" not in data:
         return jsonify({"ok": False, "msg": "需要提供计算通道ID"}), 400
-    
-    calc_id = data["id"]
-    config = data.get("config", {})
-    
-    # 验证必要字段
-    if "formula" not in config:
-        return jsonify({"ok": False, "msg": "需要提供计算公式"}), 400
-    
-    if "inputs" not in config or not config["inputs"]:
-        return jsonify({"ok": False, "msg": "需要至少一个输入"}), 400
-    
-    # 添加计算通道
-    success = add_calculation_channel(calc_id, config)
-    
-    if success:
-        return jsonify({
-            "ok": True,
-            "msg": f"计算通道 {calc_id} 创建成功",
-            "id": calc_id
-        })
-    else:
-        return jsonify({"ok": False, "msg": "创建失败"}), 500
+
+    calc_id = str(data["id"] or "").strip()
+    config = data.get("config") if isinstance(data.get("config"), dict) else {}
+
+    ok, msg, cleaned = persist_calculation(calc_id, config, create_only=True)
+    if not ok:
+        return jsonify({"ok": False, "msg": msg}), 400
+
+    add_calculation_channel(calc_id, cleaned)
+    return jsonify({
+        "ok": True,
+        "msg": f"计算通道 {calc_id} 创建成功",
+        "id": calc_id,
+        "config": cleaned,
+    })
 
 
 @calc_bp.route("/api/calculations/<calc_id>", methods=["PUT"])
 def update_calculation(calc_id):
     """更新计算通道"""
-    data = request.json
-    
+    data = _json()
     if not data:
         return jsonify({"ok": False, "msg": "需要提供配置数据"}), 400
-    
-    # 实际上是删除后重新添加
-    remove_calculation_channel(calc_id)
-    success = add_calculation_channel(calc_id, data)
-    
-    if success:
-        return jsonify({
-            "ok": True,
-            "msg": f"计算通道 {calc_id} 更新成功"
-        })
-    else:
-        return jsonify({"ok": False, "msg": "更新失败"}), 500
+
+    config = data["config"] if isinstance(data.get("config"), dict) and "formula" not in data else data
+    ok, msg, cleaned = persist_calculation(calc_id, config, create_only=False)
+    if not ok:
+        return jsonify({"ok": False, "msg": msg}), 400
+
+    add_calculation_channel(calc_id, cleaned)
+    return jsonify({
+        "ok": True,
+        "msg": f"计算通道 {calc_id} 更新成功",
+        "config": cleaned,
+    })
 
 
 @calc_bp.route("/api/calculations/<calc_id>", methods=["DELETE"])
 def delete_calculation(calc_id):
     """删除计算通道"""
-    success = remove_calculation_channel(calc_id)
-    
-    if success:
-        return jsonify({
-            "ok": True,
-            "msg": f"计算通道 {calc_id} 删除成功"
-        })
-    else:
-        return jsonify({"ok": False, "msg": "删除失败"}), 404
+    ok, msg = remove_persisted_calculation(calc_id)
+    remove_calculation_channel(calc_id)
+    return jsonify({"ok": ok, "msg": msg}), (200 if ok else 404)
 
 
 @calc_bp.route("/api/calculations/<calc_id>/calculate", methods=["POST"])
 def run_calculation(calc_id):
     """执行计算"""
-    data = request.json
-    input_values = data.get("inputs", {}) if data else {}
-    
-    success, msg, result = calculate_channel(calc_id, input_values)
-    
+    data = _json()
+    input_values = data.get("inputs", {}) if isinstance(data.get("inputs"), dict) else {}
+    calc_config = load_config().get("calculations", {}).get(calc_id)
+
+    success, msg, result = calculate_channel(calc_id, input_values, config=calc_config)
+
     if success:
         return jsonify({
             "ok": True,

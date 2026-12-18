@@ -2,6 +2,7 @@
 增强版自动控制服务 - 包含计算通道功能
 """
 
+import math
 import threading
 import time
 
@@ -9,7 +10,7 @@ from modules import modbus_ai, modbus_ao, modbus_di, modbus_do
 from modules.channel_manager import load_config
 from modules.electrolyzer import write_setpoint
 from modules.logic_engine import apply_rules, as_bool
-from modules.calculator import calculate_channel, get_all_calculations
+from modules.calculator import calculate_channel, sync_calculations
 
 _runtime = None
 _runtime_lock = threading.Lock()
@@ -91,7 +92,7 @@ class Runtime:
             number = float(value)
         except (TypeError, ValueError):
             return False, "电源设定需为数字"
-        if number < low or number > high:
+        if not math.isfinite(number) or number < low or number > high:
             return False, f"电源设定需在 {low:g} 到 {high:g} 之间"
         with self._lock:
             self.power_request = number
@@ -159,14 +160,17 @@ class Runtime:
     def cycle(self):
         cfg = load_config()
         readings = self._read_inputs(cfg)
-        
-        # 执行计算通道
-        calc_results = self._run_calculations(cfg, readings)
-        
+
         with self._lock:
             self._apply_readings(cfg, readings)
+            image_snapshot = {name: dict(point) for name, point in self.image.items()}
+
+        # 执行计算通道（使用加锁后的信号快照，避免并发读 self.image）
+        calc_results = self._run_calculations(cfg, image_snapshot)
+
+        with self._lock:
             self.calc_results = calc_results
-            
+
             mode = self.mode
             if mode == "run" and not self.inputs_ok:
                 self.mode = "fault"
@@ -175,10 +179,10 @@ class Runtime:
             entering = self._enter_run
             self._enter_run = False
             power = self.power_request
-            
+
             if entering:
                 self.last_outputs = {}
-            
+
             outputs = None if mode == "idle" else self._desired(cfg, mode, power, entering, calc_results)
         
         if outputs is not None:
@@ -218,52 +222,47 @@ class Runtime:
         
         return readings
 
-    def _run_calculations(self, cfg, readings):
+    def _run_calculations(self, cfg, image_snapshot):
         """执行所有计算通道"""
         results = {}
         calculations = cfg.get("calculations", {})
-        
+        sync_calculations(calculations)
+        available = dict(image_snapshot)
+
         for calc_id, calc_config in calculations.items():
             if not calc_config.get("enabled", True):
                 continue
-                
+
             # 准备输入值
             input_values = {}
-            
-            # 从信号读取输入
+
             for input_name, input_config in calc_config.get("inputs", {}).items():
                 signal_name = input_config.get("signal")
-                
-                if signal_name in cfg["signals"]:
-                    spec = cfg["signals"][signal_name]
-                    if spec.get("direction") == "input":
-                        # 查找对应的读数
-                        kind = spec.get("channel_type")
-                        cid = str(spec.get("channel_id"))
-                        reading = readings.get((kind, cid))
-                        
-                        if reading and reading[0]:
-                            input_values[input_name] = reading[2]
-                        else:
-                            # 使用默认值
-                            input_values[input_name] = input_config.get("default", 0)
-                    else:
-                        # 输出信号，从image中获取
-                        input_values[input_name] = self.image.get(signal_name, {}).get("value", 0)
-                else:
-                    # 信号不存在，使用默认值
-                    input_values[input_name] = input_config.get("default", 0)
-            
+                point = available.get(signal_name)
+
+                if point is not None:
+                    if point.get("ok") and point.get("value") is not None:
+                        input_values[input_name] = point["value"]
+                    elif "default" in input_config:
+                        input_values[input_name] = input_config["default"]
+                elif "default" in input_config:
+                    input_values[input_name] = input_config["default"]
+
             # 执行计算
-            success, msg, result = calculate_channel(calc_id, input_values)
-            
+            success, msg, result = calculate_channel(calc_id, input_values, config=calc_config)
+            ts = time.time()
+
             results[calc_id] = {
                 "value": result,
                 "ok": success,
                 "error": msg if not success else "",
-                "ts": time.time()
+                "ts": ts
             }
-        
+
+            output_signal = calc_config.get("output_signal")
+            if success and output_signal and output_signal not in cfg.get("signals", {}):
+                available[output_signal] = {"value": result, "ok": True, "ts": ts}
+
         return results
 
     def _apply_readings(self, cfg, readings):
@@ -346,7 +345,17 @@ class Runtime:
         for name, spec in specs.items():
             if spec.get("source") == "electrolyzer":
                 desired[name] = power
-        
+
+        # 应用计算通道输出到对应的信号（在逻辑规则之前，确保安全规则等逻辑动作可覆盖计算输出）
+        for calc_id, result in calc_results.items():
+            if not result["ok"]:
+                continue
+            calc_config = cfg.get("calculations", {}).get(calc_id, {})
+            output_signal = calc_config.get("output_signal")
+
+            if output_signal and output_signal in specs:
+                desired[output_signal] = _coerce(specs[output_signal], result["value"])
+
         # 应用逻辑规则
         combined_image = self.image.copy()
         # 将计算通道结果也加入image，供规则使用
@@ -359,22 +368,12 @@ class Runtime:
                     "ok": result["ok"],
                     "ts": result["ts"]
                 }
-        
+
         ruled = apply_rules(cfg["logic"], combined_image)
         for name, value in ruled.items():
             if name in specs:
                 desired[name] = _coerce(specs[name], value)
-        
-        # 应用计算通道输出到对应的信号
-        for calc_id, result in calc_results.items():
-            if not result["ok"]:
-                continue
-            calc_config = cfg.get("calculations", {}).get(calc_id, {})
-            output_signal = calc_config.get("output_signal")
-            
-            if output_signal and output_signal in specs:
-                desired[output_signal] = _coerce(specs[output_signal], result["value"])
-        
+
         return desired
 
     def _write_outputs(self, cfg, desired):

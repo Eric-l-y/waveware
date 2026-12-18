@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import re
 import threading
@@ -46,14 +47,23 @@ def _empty():
             "max": 100,
         },
         "logic": [],
+        "calculations": {},
         "safety": {"stale_timeout_s": 3, "on_input_fault": []},
-        "pid": {},
+        "pid": {
+            "kp": 1.0,
+            "ki": 0.1,
+            "kd": 0.05,
+            "setpoint": 25.0,
+            "output_min": 0.0,
+            "output_max": 10.0,
+        },
     }
 
 
 def _num(raw, key, default):
     try:
-        return float(raw.get(key, default))
+        val = float(raw.get(key, default))
+        return val if math.isfinite(val) else float(default)
     except (TypeError, ValueError):
         return float(default)
 
@@ -120,7 +130,13 @@ def _normalize(cfg):
                 channels[kind] = legacy[kind]
     ports = cfg.get("ports") if isinstance(cfg.get("ports"), dict) else None
     if ports:
-        base["ports"] = {str(key): str(path) for key, path in ports.items() if str(key) and str(path)}
+        cleaned_ports = {
+            str(key): str(path)
+            for key, path in ports.items()
+            if str(key) and not str(key).startswith("_") and str(path)
+        }
+        if cleaned_ports:
+            base["ports"] = cleaned_ports
     try:
         base["baudrate"] = int(cfg.get("baudrate", 9600))
     except (TypeError, ValueError):
@@ -138,13 +154,13 @@ def _normalize(cfg):
         base["channels"][kind] = {
             str(cid): _clean_channel(kind, dev)
             for cid, dev in source.items()
-            if isinstance(dev, dict)
+            if not str(cid).startswith("_") and isinstance(dev, dict)
         }
     signals = cfg.get("signals") if isinstance(cfg.get("signals"), dict) else {}
     base["signals"] = {
         str(name): _clean_signal(spec)
         for name, spec in signals.items()
-        if str(name).strip() and isinstance(spec, dict)
+        if str(name).strip() and not str(name).strip().startswith("_") and isinstance(spec, dict)
     }
     el = cfg.get("electrolyzer") if isinstance(cfg.get("electrolyzer"), dict) else {}
     base["electrolyzer"] = _clean_electrolyzer(el, base["electrolyzer"])
@@ -154,6 +170,7 @@ def _normalize(cfg):
         if isinstance(rule, dict):
             cleaned_rules.append(_clean_rule(rule))
     base["logic"] = cleaned_rules
+    base["calculations"] = _clean_calculations(cfg.get("calculations"))
     safety = cfg.get("safety") if isinstance(cfg.get("safety"), dict) else {}
     try:
         base["safety"]["stale_timeout_s"] = min(30.0, max(0.5, float(safety.get("stale_timeout_s", 3))))
@@ -167,7 +184,9 @@ def _normalize(cfg):
             if isinstance(item, dict) and str(item.get("signal") or "").strip()
         ]
     if isinstance(cfg.get("pid"), dict):
-        base["pid"] = cfg["pid"]
+        merged_pid = dict(base["pid"])
+        merged_pid.update(cfg["pid"])
+        base["pid"] = merged_pid
     return base
 
 
@@ -211,6 +230,74 @@ def _clean_rule(raw):
             if isinstance(item, dict)
         ][:8],
     }
+
+
+def _optional_num(value):
+    if value is None or value == "":
+        return None
+    try:
+        val = float(value)
+        return val if math.isfinite(val) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _clean_calculation(raw, fallback_name=""):
+    raw = raw if isinstance(raw, dict) else {}
+    inputs = {}
+    raw_inputs = raw.get("inputs") if isinstance(raw.get("inputs"), dict) else {}
+    for var_name, spec in raw_inputs.items():
+        var_key = str(var_name or "").strip()
+        if not var_key or not isinstance(spec, dict):
+            continue
+        item = {"signal": str(spec.get("signal") or "").strip()}
+        if "default" in spec and spec.get("default") is not None and spec.get("default") != "":
+            try:
+                val = float(spec["default"])
+                if math.isfinite(val):
+                    item["default"] = val
+            except (TypeError, ValueError):
+                pass
+        inputs[var_key] = item
+    constants = {}
+    raw_constants = raw.get("constants") if isinstance(raw.get("constants"), dict) else {}
+    for const_name, const_val in raw_constants.items():
+        const_key = str(const_name or "").strip()
+        if not const_key:
+            continue
+        try:
+            val = float(const_val)
+            if math.isfinite(val):
+                constants[const_key] = val
+        except (TypeError, ValueError):
+            continue
+    cleaned = {
+        "name": str(raw.get("name") or fallback_name),
+        "enabled": bool(raw.get("enabled", True)),
+        "formula": str(raw.get("formula") or "").strip(),
+        "inputs": inputs,
+        "output_signal": str(raw.get("output_signal") or "").strip(),
+        "output_scale": _num(raw, "output_scale", 1),
+        "output_offset": _num(raw, "output_offset", 0),
+        "output_min": _optional_num(raw.get("output_min")),
+        "output_max": _optional_num(raw.get("output_max")),
+        "output_unit": str(raw.get("output_unit") or ""),
+        "description": str(raw.get("description") or ""),
+    }
+    if constants:
+        cleaned["constants"] = constants
+    return cleaned
+
+
+def _clean_calculations(raw):
+    if not isinstance(raw, dict):
+        return {}
+    cleaned = {}
+    for calc_id, spec in raw.items():
+        key = str(calc_id or "").strip()
+        if key and not key.startswith("_") and isinstance(spec, dict):
+            cleaned[key] = _clean_calculation(spec, key)
+    return cleaned
 
 
 def _read():
@@ -358,6 +445,18 @@ def save_signal(name, spec):
         cleaned, msg = validate_signal(cfg, spec)
         if cleaned is None:
             return False, msg
+        existing = cfg["signals"].get(name)
+        if existing and existing.get("direction") != cleaned["direction"]:
+            used = [
+                rule["name"]
+                for rule in cfg["logic"]
+                if rule["when"]["signal"] == name
+                or any(item["signal"] == name for item in rule["actions"])
+            ]
+            if any(item["signal"] == name for item in cfg["safety"]["on_input_fault"]):
+                used.append("安全输出")
+            if used:
+                return False, "信号仍被逻辑或安全策略引用，不能更改方向: " + "、".join(used)
         cfg["signals"][name] = cleaned
         _write(cfg)
         return True, "已保存"
@@ -389,6 +488,12 @@ def rename_signal(old_name, new_name):
         for item in cfg["safety"]["on_input_fault"]:
             if item["signal"] == old_name:
                 item["signal"] = new_name
+        for calc in cfg["calculations"].values():
+            if calc.get("output_signal") == old_name:
+                calc["output_signal"] = new_name
+            for inp in calc.get("inputs", {}).values():
+                if inp.get("signal") == old_name:
+                    inp["signal"] = new_name
         _write(cfg)
         return True, "已重命名"
 
@@ -413,7 +518,10 @@ def delete_signal(name):
 
 def _coerce_for_signal(spec, value):
     if spec.get("source") == "electrolyzer" or spec.get("channel_type") == "ao":
-        return float(value)
+        val = float(value)
+        if not math.isfinite(val):
+            raise ValueError("数值必须是有限数字")
+        return val
     if spec.get("channel_type") == "do":
         from modules.logic_engine import as_bool
         return as_bool(value)
@@ -431,9 +539,12 @@ def _validate_rule(cfg, raw):
         rule["when"]["value"] = as_bool(rule["when"]["value"])
     else:
         try:
-            rule["when"]["value"] = float(rule["when"]["value"])
+            val = float(rule["when"]["value"])
         except (TypeError, ValueError):
             return None, "条件阈值需为数字"
+        if not math.isfinite(val):
+            return None, "条件阈值需为有限数字"
+        rule["when"]["value"] = val
     if not rule["actions"]:
         return None, "规则至少要有一个输出动作"
     coerced = []
@@ -495,7 +606,7 @@ def save_safety(payload):
             timeout = float(payload.get("stale_timeout_s", cfg["safety"]["stale_timeout_s"]))
         except (TypeError, ValueError):
             return False, "失效时间需为数字"
-        if not 0.5 <= timeout <= 30:
+        if not math.isfinite(timeout) or not 0.5 <= timeout <= 30:
             return False, "失效时间需在 0.5 到 30 秒之间"
         actions = []
         for item in payload.get("on_input_fault") or []:
@@ -525,9 +636,9 @@ def save_settings(payload):
             return False, "通信参数需为数字"
         if baudrate < 1200 or baudrate > 256000:
             return False, "波特率超出范围"
-        if not 0.1 <= interval <= 5:
+        if not math.isfinite(interval) or not 0.1 <= interval <= 5:
             return False, "扫描周期需在 0.1 到 5 秒之间"
-        if not 0.1 <= timeout <= 3:
+        if not math.isfinite(timeout) or not 0.1 <= timeout <= 3:
             return False, "通信超时需在 0.1 到 3 秒之间"
         ports = payload.get("ports", cfg["ports"])
         if not isinstance(ports, dict) or not ports:
@@ -566,3 +677,85 @@ def save_settings(payload):
         from modules.modbus_common import invalidate_clients
         invalidate_clients()
         return True, "已保存"
+
+
+def _validate_calculation(calc_id, raw):
+    key = str(calc_id or "").strip()
+    if not key:
+        return None, None, "需要提供计算通道ID"
+    if not isinstance(raw, dict):
+        return None, None, "需要提供配置数据"
+    cleaned = _clean_calculation(raw, key)
+    if not cleaned["formula"]:
+        return None, None, "需要提供计算公式"
+    from modules.calculator import validate_formula
+    ok_formula, err_formula = validate_formula(cleaned["formula"])
+    if not ok_formula:
+        return None, None, err_formula
+    if not cleaned["inputs"]:
+        return None, None, "需要至少一个输入"
+    for var_name in cleaned["inputs"]:
+        if not var_name.isidentifier() or var_name.startswith("_"):
+            return None, None, f"无效的输入变量名: {var_name}"
+    for const_name in cleaned.get("constants", {}):
+        if not const_name.isidentifier() or const_name.startswith("_"):
+            return None, None, f"无效的常量名: {const_name}"
+    if cleaned["output_min"] is not None and cleaned["output_max"] is not None:
+        if cleaned["output_min"] > cleaned["output_max"]:
+            return None, None, "输出最小值不能大于最大值"
+    return key, cleaned, ""
+
+
+def save_calculation(calc_id, raw, create_only=False):
+    key, cleaned, msg = _validate_calculation(calc_id, raw)
+    if cleaned is None:
+        return False, msg, None
+    with _lock:
+        cfg = _read()
+        if create_only and key in cfg["calculations"]:
+            return False, f"计算通道 {key} 已存在", None
+        cfg["calculations"][key] = cleaned
+        _write(cfg)
+        return True, "已保存", cleaned
+
+
+def delete_calculation(calc_id):
+    key = str(calc_id or "").strip()
+    with _lock:
+        cfg = _read()
+        if key not in cfg["calculations"]:
+            return False, f"计算通道 {key} 不存在"
+        del cfg["calculations"][key]
+        _write(cfg)
+        return True, f"计算通道 {key} 删除成功"
+
+
+PID_NUMERIC_FIELDS = ("kp", "ki", "kd", "setpoint", "output_min", "output_max")
+
+
+def save_pid(payload):
+    if not isinstance(payload, dict) or not payload:
+        return False, "需要提供有效的 PID 参数", None
+    unknown = [k for k in payload if k not in PID_NUMERIC_FIELDS]
+    if unknown:
+        return False, f"包含不支持的 PID 字段: {', '.join(unknown)}", None
+    updates = {}
+    for k, v in payload.items():
+        if isinstance(v, bool):
+            return False, f"PID 参数 {k} 需为数字", None
+        try:
+            num = float(v)
+        except (TypeError, ValueError):
+            return False, f"PID 参数 {k} 需为数字", None
+        if not math.isfinite(num):
+            return False, f"PID 参数 {k} 必须是有限数字", None
+        updates[k] = num
+    with _lock:
+        cfg = _read()
+        merged = dict(cfg.get("pid") or {})
+        merged.update(updates)
+        if float(merged.get("output_min", 0.0)) > float(merged.get("output_max", 10.0)):
+            return False, "PID 输出最小值不能大于最大值", None
+        cfg["pid"] = merged
+        _write(cfg)
+        return True, "PID 参数已更新", updates

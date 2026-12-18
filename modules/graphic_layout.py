@@ -64,6 +64,7 @@ def _clean_element(raw):
     if kind == "rectangle":
         element.update({
             "text": _text(raw, "text", 80),
+            "color": _color(raw, "color", "#d8d9da"),
             "backgroundColor": _color(raw, "backgroundColor", "#ffffff"),
             "borderColor": _color(raw, "borderColor", "#d1d5db"),
             "borderWidth": _num(raw, "borderWidth", 2, 1, 12),

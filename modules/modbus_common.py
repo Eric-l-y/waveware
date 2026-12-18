@@ -41,20 +41,22 @@ def _invoke(method, address, slave, **extra):
 
 
 def _client(port_path, baudrate, timeout):
-    global _generation
     key = (port_path, int(baudrate), float(timeout))
+    stale_client = None
     with _locks_guard:
         generation = _generation
-    cached = _clients.get(key)
-    if cached is not None:
-        client, gen = cached
-        if gen != generation:
-            try:
-                client.close()
-            except Exception:
-                pass
-            _clients.pop(key, None)
-            cached = None
+        cached = _clients.get(key)
+        if cached is not None:
+            client, gen = cached
+            if gen != generation:
+                _clients.pop(key, None)
+                stale_client = client
+                cached = None
+    if stale_client is not None:
+        try:
+            stale_client.close()
+        except Exception:
+            pass
     if cached is None:
         client = ModbusSerialClient(
             port=port_path,
@@ -64,9 +66,16 @@ def _client(port_path, baudrate, timeout):
             bytesize=8,
             timeout=float(timeout),
         )
-        _clients[key] = (client, generation)
-    else:
-        client = cached[0]
+        if not client.connect():
+            try:
+                client.close()
+            except Exception:
+                pass
+            return None
+        with _locks_guard:
+            _clients[key] = (client, generation)
+        return client
+    client = cached[0]
     try:
         connected = client.connected
     except Exception:
@@ -75,7 +84,9 @@ def _client(port_path, baudrate, timeout):
         return client
     if client.connect():
         return client
-    _clients.pop(key, None)
+    with _locks_guard:
+        if _clients.get(key) is cached:
+            _clients.pop(key, None)
     try:
         client.close()
     except Exception:
@@ -85,7 +96,8 @@ def _client(port_path, baudrate, timeout):
 
 def _drop(port_path, baudrate, timeout):
     key = (port_path, int(baudrate), float(timeout))
-    cached = _clients.pop(key, None)
+    with _locks_guard:
+        cached = _clients.pop(key, None)
     if not cached:
         return
     try:
@@ -104,15 +116,20 @@ def _session(dev_conf, port_map, baudrate, timeout):
     addr = parse_register(dev_conf.get("register"))
     if addr is None:
         return None, "寄存器地址无效"
-    lock = get_port_lock(port_key)
-    return (lock, port_path, addr), ""
+    try:
+        slave_id = int(dev_conf.get("slave_id", 1))
+    except (TypeError, ValueError):
+        return None, "从站地址无效"
+    resolved_path = os.path.realpath(port_path)
+    lock = get_port_lock(resolved_path)
+    return (lock, resolved_path, addr, slave_id), ""
 
 
 def read_register(dev_conf, port_map, baudrate, timeout, function):
     session, err = _session(dev_conf, port_map, baudrate, timeout)
     if session is None:
         return False, err, None
-    lock, port_path, addr = session
+    lock, port_path, addr, slave_id = session
     method_name = "read_input_registers" if function == "input" else "read_holding_registers"
     with lock:
         client = _client(port_path, baudrate, timeout)
@@ -120,7 +137,7 @@ def read_register(dev_conf, port_map, baudrate, timeout, function):
             return False, "串口连接失败", None
         try:
             result = _invoke(
-                getattr(client, method_name), addr, dev_conf["slave_id"], count=1
+                getattr(client, method_name), addr, slave_id, count=1
             )
             if result.isError():
                 return False, f"Modbus 错误: {result}", None
@@ -139,14 +156,14 @@ def read_bit(dev_conf, port_map, baudrate, timeout, function):
     session, err = _session(dev_conf, port_map, baudrate, timeout)
     if session is None:
         return False, err, None
-    lock, port_path, addr = session
+    lock, port_path, addr, slave_id = session
     method_name = "read_coils" if function == "coil" else "read_discrete_inputs"
     with lock:
         client = _client(port_path, baudrate, timeout)
         if client is None:
             return False, "串口连接失败", None
         try:
-            result = _invoke(getattr(client, method_name), addr, dev_conf["slave_id"], count=1)
+            result = _invoke(getattr(client, method_name), addr, slave_id, count=1)
             if result.isError():
                 return False, f"Modbus 错误: {result}", None
             return True, "读取成功", bool(result.bits[0])
@@ -159,7 +176,7 @@ def write_register(dev_conf, port_map, baudrate, timeout, reg_value):
     session, err = _session(dev_conf, port_map, baudrate, timeout)
     if session is None:
         return False, err
-    lock, port_path, addr = session
+    lock, port_path, addr, slave_id = session
     reg_value = max(0, min(65535, int(reg_value)))
     with lock:
         client = _client(port_path, baudrate, timeout)
@@ -167,7 +184,7 @@ def write_register(dev_conf, port_map, baudrate, timeout, reg_value):
             return False, "串口连接失败"
         try:
             result = _invoke(
-                client.write_register, addr, dev_conf["slave_id"], value=reg_value
+                client.write_register, addr, slave_id, value=reg_value
             )
             if result.isError():
                 return False, f"Modbus 错误: {result}"
@@ -184,13 +201,13 @@ def write_bit(dev_conf, port_map, baudrate, timeout, on, function):
     session, err = _session(dev_conf, port_map, baudrate, timeout)
     if session is None:
         return False, err
-    lock, port_path, addr = session
+    lock, port_path, addr, slave_id = session
     with lock:
         client = _client(port_path, baudrate, timeout)
         if client is None:
             return False, "串口连接失败"
         try:
-            result = _invoke(client.write_coil, addr, dev_conf["slave_id"], value=bool(on))
+            result = _invoke(client.write_coil, addr, slave_id, value=bool(on))
             if result.isError():
                 return False, f"Modbus 错误: {result}"
             return True, "写入成功"
